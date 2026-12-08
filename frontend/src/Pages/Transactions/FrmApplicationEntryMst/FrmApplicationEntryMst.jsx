@@ -342,10 +342,22 @@ const PrathmikMahitiTab = React.forwardRef(
           );
 
           if (response.data && response.data.data) {
-            const mappedTypes = response.data.data.map((type) => ({
-              label: type.NUM_RATE_TRADETYPENAME,
-              value: String(type.TRADETYPEID),
-            }));
+            const mappedTypes = response.data.data
+              .map((type) => {
+                const resolvedId = type.TRADETYPEID ?? type.NUM_RATE_ID;
+                if (
+                  resolvedId === undefined ||
+                  resolvedId === null ||
+                  resolvedId === ""
+                ) {
+                  return null;
+                }
+                return {
+                  label: type.NUM_RATE_TRADETYPENAME,
+                  value: String(resolvedId),
+                };
+              })
+              .filter(Boolean);
             setTradeTypes(mappedTypes);
           } else {
             setTradeTypes([]);
@@ -364,7 +376,13 @@ const PrathmikMahitiTab = React.forwardRef(
     const handleAddTradeRateToList = (values, setFieldValue) => {
       const { TradeType, Rate } = values; // Get values from Formik's state
 
-      if (!TradeType || Rate === "" || Rate === null || Rate === undefined) {
+      if (
+        !TradeType ||
+        isNaN(Number(TradeType)) ||
+        Rate === "" ||
+        Rate === null ||
+        Rate === undefined
+      ) {
         alert("Please fill both Trade Type and Rate.");
         return;
       }
@@ -434,7 +452,7 @@ const PrathmikMahitiTab = React.forwardRef(
           .then((response) => {
             const fetchedTradeRateList = response.data?.data || [];
             const formattedTradeRateList = fetchedTradeRateList.map((item) => ({
-              tradeTypeId: item.TRADETYPEID,
+              tradeTypeId: item.TRADETYPEID ?? item.TRADETYPEIDFROMRATEMAS,
               tradeTypeName: item.TRADETYPENAME,
               rate: item.RATE,
             }));
