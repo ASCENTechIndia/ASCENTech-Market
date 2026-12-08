@@ -10,12 +10,12 @@ import Spinner from './Components/Spinner/Spinner.jsx';
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <LoaderProvider>
-    <AuthProvider>
-          <LanguageProvider> 
-              <Spinner />
-    <App />
-    </LanguageProvider>
-    </AuthProvider>
+      <AuthProvider>
+        <LanguageProvider>
+          <Spinner />
+          <App />
+        </LanguageProvider>
+      </AuthProvider>
     </LoaderProvider>
   </StrictMode>,
 )
