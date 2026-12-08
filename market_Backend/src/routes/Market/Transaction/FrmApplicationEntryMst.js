@@ -7,7 +7,7 @@ const {
   getDistinctZones,
   getTradeTypesByCategory,
   getAppliTradeTypeDetails,
-  getApplicationDetails, aomk_appli_ins,
+  getApplicationDetails, aomk_appli_ins, checkTradeFlowType,
 } = require("../../../controllers/Market/Transaction/FrmApplicationEntryMst");
 const router = express.Router();
 
@@ -30,6 +30,7 @@ router.post("/getAppliTradeTypeDetails", getAppliTradeTypeDetails);
 
 router.post("/get-application-details", getApplicationDetails);
 router.post("/aomk_appli_ins", aomk_appli_ins);
+router.post("/checkTradeFlowType", checkTradeFlowType);
 
 module.exports = router;
 

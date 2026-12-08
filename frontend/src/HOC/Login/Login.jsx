@@ -10,6 +10,7 @@ import { useLanguage } from "../../Context/LanguageProvider";
 import { useAuth } from "../../Context/AuthContext";
 import apiService from "../../../apiService";
 import AdminPortal from "../../../public/assets/Images/BgLoginWeb.jpg";
+import axios from "axios"; //REQIRED ONLY for UAT login
 
 
 const Login = () => {
@@ -162,7 +163,6 @@ const Login = () => {
 
   // const handleSilentSubmit = async (userid, password) => {
   //   try {
-  //     debugger;
   //     setLoading(true);
 
   //     const data = await loginUser(userid, password);
@@ -194,7 +194,6 @@ const Login = () => {
   // };
 
   // const validateTokenAndLogin = async () => {
-  //   debugger;
   //   try {
   //     const response = await axios.post(`${API_BASE_URL}/validate-token`, {}, { withCredentials: true });
   //     const outBinds = response.data?.outBinds;

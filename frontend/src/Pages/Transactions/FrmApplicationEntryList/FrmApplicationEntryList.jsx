@@ -53,11 +53,11 @@ function FrmApplicationEntryList() {
         });
         if (
           response?.data?.corporationCode === "SMKC" &&
-          location.pathname !== "/FrmAppliEntryList"
+          location.pathname !== "/Transaction/FrmAppliEntryList"
         ) {
           const targetRedirect =
             response?.data?.redirectTo ||
-            `/FrmAppliEntryList?@=${queryMode || "1"}`;
+            `/Transaction/FrmAppliEntryList?@=${queryMode || "1"}`;
           navigate(targetRedirect, {
             replace: true,
           });
