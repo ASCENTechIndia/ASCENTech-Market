@@ -102,17 +102,17 @@ export const ValidationSchemas = (translate) => {
       appNo: validationRules.appNo,
     }),
 
-    // transaction verification page validation
-    FrmAppliVerificationMst: Yup.object().shape({
-      AAdharNo: validationRules.aadharNo,
-      SanchalakName: validationRules.name,
-      LicenseNo: validationRules.appNo,
-      ContactNo: validationRules.phone,
-      Email: validationRules.email,
-      Gender: validationRules.radioOption,
-      Address: validationRules.address,
-      ApplicantType: validationRules.selectedOption,
-    }),
+    // // transaction verification page validation
+    // FrmAppliVerificationMst: Yup.object().shape({
+    //   AAdharNo: validationRules.aadharNo,
+    //   SanchalakName: validationRules.name,
+    //   LicenseNo: validationRules.appNo,
+    //   ContactNo: validationRules.phone,
+    //   Email: validationRules.email,
+    //   Gender: validationRules.radioOption,
+    //   Address: validationRules.address,
+    //   ApplicantType: validationRules.selectedOption,
+    // }),
 
     // FrmGeneralReceiptChallanGen
     FrmGeneralReceiptChallanGen: Yup.object().shape({

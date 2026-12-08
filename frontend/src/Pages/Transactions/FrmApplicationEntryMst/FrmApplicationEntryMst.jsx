@@ -1,13 +1,15 @@
 import React, {
   useState,
   useEffect,
+  useMemo,
   useRef,
   useImperativeHandle,
   forwardRef,
 } from "react"; // Added useEffect for potential API calls
 import Header from "../../../HOC/Header/Header";
 import Navbar from "../../../HOC/Navbar/Navbar";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
+import * as Yup from "yup";
 import HeaderLabel from "../../../Components/HeaderLabel/HeaderLabel";
 import { Nav, Tab, Container } from "react-bootstrap";
 import { useLanguage } from "../../../Context/LanguageProvider";
@@ -65,11 +67,46 @@ const PrathmikMahitiTab = React.forwardRef(
     const [tradeRateList, setTradeRateList] = useState([]);
     const [tradeList, setTradeList] = useState([]);
     const [selectedTradeIds, setSelectedTradeIds] = useState([]); // Stores the trade IDs from the application details
-    const validationSchema =
-      ValidationSchemas(translate).FrmAppliVerificationMst;
+    const validationSchema = useMemo(
+      () =>
+        Yup.object().shape({
+          EngShopName: Yup.string().trim().required(translate("Please Enter Shop Name English")),
+          MarShopName: Yup.string().trim().required(translate("Please Enter Shop Name Marathi")),
+          ContactNo: Yup.string()
+            .trim()
+            .matches(/^[0-9]{10}$/, translate("Please Enter Valid Mobile No"))
+            .required(translate("Please Enter Mobile No")),
+          ShopAddress: Yup.string().trim().required(translate("Please Enter Address")),
+          WardNo: Yup.string().required(translate("Please Select Ward")),
+          ZoneNo: Yup.string().required(translate("Please Select Zone")),
+          ArrearsAmount: Yup.number()
+            .typeError(translate("Please Enter Arreas Amount"))
+            .min(0, translate("Please Enter Arreas Amount"))
+            .required(translate("Please Enter Arreas Amount")),
+          fromDate: Yup.date().nullable().required(translate("Please Select From Date")),
+          toDate: Yup.date().nullable().required(translate("Please Select TO Date")),
+          amount: Yup.number()
+            .typeError(translate("Please Enter Amount"))
+            .required(translate("Please Enter Amount")),
+          OwnerName: Yup.string().trim().required(translate("Please Enter Place Owner Name")),
+          OwnerAddress: Yup.string().trim().required(translate("Please Enter Place Owner Address")),
+          AggrementType: Yup.string().trim().required(translate("Please Enter Agreement With")),
+          UsedArea: Yup.number()
+            .typeError(translate("Please Enter Area"))
+            .required(translate("Please Enter Area")),
+          LicenseType: Yup.string().required(translate("Please select License Type")),
+          YearOfCommencement: Yup.string()
+            .trim()
+            .matches(/^[0-9]{4}$/, translate("Please Enter Business Start Year"))
+            .required(translate("Please Enter Business Start Year")),
+        }),
+      [translate]
+    );
 
     // Formik initial values state
     const [applicationData, setApplicationData] = useState({
+      applicationNo: "",
+      appliType: "",
       licenseNo: "",
       EngShopName: "",
       MarShopName: "",
@@ -222,28 +259,13 @@ const PrathmikMahitiTab = React.forwardRef(
           UlbId
         );
         try {
-          const response = await fetch(`${API_BASE_URL}/getDistinctZones`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              wardId: selectedWardValue, // Use the stored value directly
-              ulbId: UlbId,
-            }),
+          const response = await apiService.post(`getDistinctZones`, {
+            wardId: selectedWardValue,
+            ulbId: UlbId,
           });
+          console.log("[Zone API] Raw response data:", response.data?.data);
 
-          if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(
-              `HTTP error! status: ${response.status}, message: ${errorText}`
-            );
-          }
-
-          const result = await response.json();
-          console.log("[Zone API] Raw response data:", result.data);
-
-          const mappedZones = (result.data || [])
+          const mappedZones = (response.data?.data || [])
             .filter((zone) => zone.ZONEID !== null && zone.ZONEID !== undefined) // Filter out entries with null/undefined ZONEID
             .map((zone) => ({
               label: zone.ZONENAME,
@@ -342,8 +364,13 @@ const PrathmikMahitiTab = React.forwardRef(
     const handleAddTradeRateToList = (values, setFieldValue) => {
       const { TradeType, Rate } = values; // Get values from Formik's state
 
-      if (!TradeType || !Rate) {
+      if (!TradeType || Rate === "" || Rate === null || Rate === undefined) {
         alert("Please fill both Trade Type and Rate.");
+        return;
+      }
+
+      if (String(UlbId) === "930" && tradeRateList.length >= 1) {
+        alert("Only One Trade can be added");
         return;
       }
 
@@ -351,7 +378,7 @@ const PrathmikMahitiTab = React.forwardRef(
         (item) => String(item.tradeTypeId) === String(TradeType)
       );
       if (existing) {
-        alert("Trade type already exists in the list.");
+        alert("Trade Type already Added in List");
         return;
       }
 
@@ -412,12 +439,6 @@ const PrathmikMahitiTab = React.forwardRef(
               rate: item.RATE,
             }));
             setTradeRateList(formattedTradeRateList); // Set the tradeRateList
-
-            // Extract TRADEIDs to pre-populate selectedTradeIds
-            const fetchedSelectedTradeIds = fetchedTradeRateList.map(
-              (item) => String(item.TRADETYPEID) // Ensure string format
-            );
-            setSelectedTradeIds(fetchedSelectedTradeIds); // Set the selected trade IDs
           })
           .catch((error) => {
             console.error("Error fetching trade type details:", error);
@@ -447,21 +468,28 @@ const PrathmikMahitiTab = React.forwardRef(
           if (data) {
             const fetchedFromDate = data.DAT_APPLI_FROMDT
               ? new Date(data.DAT_APPLI_FROMDT)
-              : null;
+              : from;
             const fetchedToDate = data.DAT_APPLI_TODT
               ? new Date(data.DAT_APPLI_TODT)
-              : null;
+              : to;
+            setFromDate(fetchedFromDate);
+            setToDate(fetchedToDate);
             setApplicationData({
-              licenseNo: "",
+              applicationNo: data.VAR_APPLI_APPLINO || "",
+              appliType: data.VAR_APPLI_TYPE || "",
+              licenseNo: data.VAR_APPLI_OLDLICENCNO || "",
               EngShopName: data.VAR_APPLI_SHOPNAME || "",
               MarShopName: data.VAR_APPLI_SHOPNAMEMAR || "",
               PanCard: data.VAR_APPLI_PANNO || "",
               ContactNo: data.NUM_APPLI_CONTACTNO || "",
               Email: data.VAR_APPLI_EMAIL || "",
               ShopAddress: data.VAR_APPLI_ADDRESS || "",
-              WardNo: data.NUM_APPLI_WARDID || "",
-              ZoneNo: data.NUM_APPLI_ZONEID || "",
-              ArrearsAmount: "",
+              WardNo: data.NUM_APPLI_WARDID ? String(data.NUM_APPLI_WARDID) : "",
+              ZoneNo: data.NUM_APPLI_ZONEID ? String(data.NUM_APPLI_ZONEID) : "",
+              ArrearsAmount:
+                data.ARREASAMT !== undefined && data.ARREASAMT !== null
+                  ? String(data.ARREASAMT)
+                  : "0",
               fromDate: fetchedFromDate,
               toDate: fetchedToDate,
               amount: data.AMOUNT || 0,
@@ -477,6 +505,9 @@ const PrathmikMahitiTab = React.forwardRef(
               NoObjectionCertificate:
                 data.VAR_APPLI_ISCORPNOC === "Y" ? "yes" : "no",
               NondaniFormNo: data.VAR_APPLI_FOODLICNO || "",
+              LicenseType: data.NUM_APPLI_LICENSETYPEID
+                ? String(data.NUM_APPLI_LICENSETYPEID)
+                : "",
             });
 
             // Set ward and zone values
@@ -528,15 +559,19 @@ const PrathmikMahitiTab = React.forwardRef(
     // useImperativeHandle allows you to customize the ref handle exposed to parent components.
     // Here, we expose a submitForm function that triggers Formik's submission.
     useImperativeHandle(ref, () => ({
-      submit: () => {
-        // Access the FormikBag (formikProps) and call submitForm
-        // This will trigger the onSubmit handler within Formik below
-        formikRef.current?.submitForm();
+      submit: async () => {
+        if (formikRef.current) {
+          await formikRef.current.submitForm();
+        }
       },
       // You can also expose the current values if needed
       getValues: () => formikRef.current?.values,
-      // You might also want to expose validation status
-      isValid: () => formikRef.current?.isValid,
+      // Validate synchronously against current Formik values
+      isValid: async () => {
+        if (!formikRef.current) return false;
+        const errs = await formikRef.current.validateForm();
+        return !errs || Object.keys(errs).length === 0;
+      },
       // Expose tradeRateList and selectedTradeIds
       getTradeRateList: () => tradeRateList,
       getSelectedTradeIds: () => selectedTradeIds,
@@ -552,7 +587,7 @@ const PrathmikMahitiTab = React.forwardRef(
         enableReinitialize={true}
         initialValues={applicationData}
         innerRef={formikRef} // Attach the innerRef to Formik
-        ValidationSchemas={validationSchema}
+        validationSchema={validationSchema}
         onSubmit={(values, { setSubmitting }) => {
           // This is Formik's onSubmit. When triggered, it will log values.
           console.log("Formik values:", values);
@@ -875,6 +910,7 @@ const PrathmikMahitiTab = React.forwardRef(
                   component={InputField}
                   type="number"
                   placeholder={translate("रक्कम")}
+                  disabled={String(UlbId) === "870"}
                 />
                 <ErrorMessage
                   name="Rate"
@@ -1006,7 +1042,7 @@ const PrathmikMahitiTab = React.forwardRef(
                       component={RadioButton}
                       label={translate("होय")}
                       value="yes"
-                      id="isOwnBrandBusinessNo"
+                      id="isOwnBrandBusinessYes"
                     />
                     <Field
                       name="isOwnBrandBusinessNo"
@@ -1018,7 +1054,7 @@ const PrathmikMahitiTab = React.forwardRef(
                   </div>
                 </div>
                 <ErrorMessage
-                  name="isOwnBrandBusiness"
+                  name="isOwnBrandBusinessNo"
                   component="div"
                   className="text-danger"
                 />
@@ -1109,14 +1145,14 @@ const PrathmikMahitiTab = React.forwardRef(
                       component={RadioButton}
                       label={translate("होय")}
                       value="yes"
-                      id="NoObjectionCertificate"
+                      id="NoObjectionCertificateYes"
                     />
                     <Field
                       name="NoObjectionCertificate"
                       component={RadioButton}
                       label={translate("नाही")}
                       value="no"
-                      id="NoObjectionCertificate"
+                      id="NoObjectionCertificateNo"
                     />
                   </div>
                 </div>
@@ -1221,8 +1257,25 @@ const SanchalakMahitiTab = React.forwardRef(
     );
     const [applicationTypes, setApplicationTypes] = useState([]);
     const [directorList, setDirectorList] = useState([]);
-    const validationSchema =
-      ValidationSchemas(translate).FrmAppliVerificationMst;
+    const validationSchema = useMemo(
+      () =>
+        Yup.object().shape({
+          SanchalakName: Yup.string()
+            .trim()
+            .required(translate("Please Enter Director Name")),
+          ContactNo: Yup.string()
+            .trim()
+            .matches(/^[0-9]{10}$/, translate("Please Enter Valid Director Mobile No"))
+            .required(translate("Please Enter Director Mobile No")),
+          Address: Yup.string()
+            .trim()
+            .required(translate("Please Enter Director Address")),
+          ApplicantType: Yup.string().required(
+            translate("Please Select Applicant Type")
+          ),
+        }),
+      [translate]
+    );
     const formikRef = useRef();
 
     useImperativeHandle(ref, () => ({
@@ -1343,10 +1396,39 @@ const SanchalakMahitiTab = React.forwardRef(
       directorPhoto: null,
     };
 
-    const handleAddDirector = async (values, { resetForm, setFieldValue }) => {
-      if (!values.directorPhoto) {
-        alert(translate("कृपया संचालकांचा फोटो अपलोड करा."));
+    const handleAddDirector = async (values, { resetForm }) => {
+      if (!values.SanchalakName?.trim()) {
+        alert(translate("Please Enter Director Name"));
         return;
+      }
+      if (!values.ContactNo?.trim()) {
+        alert(translate("Please Enter Director Mobile No"));
+        return;
+      }
+      if (!values.Address?.trim()) {
+        alert(translate("Please Enter Director Address"));
+        return;
+      }
+      if (!values.ApplicantType) {
+        alert(translate("Please Select Applicant Type"));
+        return;
+      }
+
+      if (String(UlbId) === "930" && directorList.length >= 1) {
+        alert(translate("Only One Director can be added"));
+        return;
+      }
+
+      if (values.directorPhoto) {
+        const ext = `.${values.directorPhoto.name.split(".").pop().toLowerCase()}`;
+        if (![".jpg", ".jpeg", ".png"].includes(ext)) {
+          alert(translate("Only .jpg, .jpeg, .png file are allowed"));
+          return;
+        }
+        if (values.directorPhoto.size > 500000) {
+          alert(translate("File Size Can Not Be Greater Than 500Kb"));
+          return;
+        }
       }
 
       const selectedApplicantType = applicationTypes.find(
@@ -1356,24 +1438,27 @@ const SanchalakMahitiTab = React.forwardRef(
         ? selectedApplicantType.label
         : "";
 
-      // Generate sequential ID (1, 2, 3, ...)
-      const newDirectorId = directorList.length + 1;
+      const maxDirectorId = directorList.reduce(
+        (maxId, item) => Math.max(maxId, Number(item.DIRECTORID) || 0),
+        0
+      );
+      const newDirectorId = maxDirectorId + 1;
 
       const newDirector = {
         DIRECTORID: newDirectorId,
-        ADHARNO: values.AAdharNo,
-        DIRCTORNAME: values.SanchalakName,
-        VOTERID: values.LicenseNo,
-        MOBILENO: values.ContactNo,
-        EMAIL: values.Email,
+        ADHARNO: values.AAdharNo?.trim() ? values.AAdharNo.trim() : "0",
+        DIRCTORNAME: values.SanchalakName.trim(),
+        VOTERID: values.LicenseNo || "",
+        MOBILENO: values.ContactNo.trim(),
+        EMAIL: values.Email || "",
         GENDER: values.Gender,
-        ADDRESS: values.Address,
+        ADDRESS: values.Address.trim(),
         APPLITYPEID: values.ApplicantType,
         APPLITYPENAME: applicantTypeName,
         directorImage: values.directorPhoto
           ? URL.createObjectURL(values.directorPhoto)
           : null,
-        _photoFile: values.directorPhoto,
+        _photoFile: values.directorPhoto || null,
       };
 
       setDirectorList((prevList) => {
@@ -1708,7 +1793,7 @@ const downloadFileFromUrl = async (fileData, apiBaseUrl, translateFunction) => {
 const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
   const { translate } = useLanguage();
   const { user } = useAuth();
-  const ulbId = user?.ulbId;
+  const ulbId = user?.ulbId || localStorage.getItem("ulbId");
 
   const [documentList, setDocumentList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1717,6 +1802,10 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
 
   // ✅ Fetch Document Types and Uploaded Documents
   useEffect(() => {
+    if (!ulbId) {
+      setLoading(false);
+      return;
+    }
     const fetchDocuments = async () => {
       setLoading(true);
       setError(null);
@@ -1767,13 +1856,16 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
           let backendUrl = null;
 
           if (existingDoc?.fileUrl) {
-            preview = existingDoc.fileUrl;
+            const resolvedUrl = existingDoc.fileUrl.startsWith("http")
+              ? existingDoc.fileUrl
+              : `${API_BASE_URL}${existingDoc.fileUrl}`;
+            preview = resolvedUrl;
             fileType =
               existingDoc.FILETYPE ||
               (existingDoc.fileUrl.split(".").pop()
                 ? `image/${existingDoc.fileUrl.split(".").pop()}`
                 : "application/octet-stream");
-            backendUrl = preview;
+            backendUrl = resolvedUrl;
           } else if (existingDoc?.BlobDocFile) {
             const mimeType = existingDoc.FILETYPE || "application/octet-stream";
             preview = `data:${mimeType};base64,${existingDoc.BlobDocFile}`;
@@ -1787,6 +1879,7 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
             imageBuffer: existingDoc?.BlobDocFile || null,
             fileType: fileType,
             docDetails: existingDoc?.DocDetails || "",
+            hasExistingFile: Boolean(existingDoc?.fileUrl || existingDoc?.BlobDocFile),
             _uploadedFilePreview: preview,
             _backendFileUrl: backendUrl,
           };
@@ -1831,6 +1924,7 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
           currentValues[`docDetails_${doc.documentId}`] || doc.docDetails,
         file: doc.image,
         fileType: doc.fileType,
+        hasExistingFile: doc.hasExistingFile,
         _uploadedFilePreview: doc._uploadedFilePreview,
       }));
       console.log("Documents ready for submission:", transformed);
@@ -1838,9 +1932,32 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
     },
   }));
 
-  // ✅ Handle file upload
-  const handleFileUpload = (documentId, file) => {
+  // ✅ Handle file upload (matching .NET SetDocumentDataToDataTable validations)
+  const handleFileUpload = (documentId, file, inputEl) => {
     if (!file) return;
+
+    const ext = `.${file.name.split(".").pop().toLowerCase()}`;
+    const docIdStr = String(documentId);
+    const allowedExts =
+      docIdStr === "7" || docIdStr === "8"
+        ? [".jpg", ".jpeg", ".png"]
+        : [".jpg", ".jpeg", ".png", ".xlsx", ".xls", ".docx", ".pdf"];
+
+    if (!allowedExts.includes(ext)) {
+      alert(
+        docIdStr === "7" || docIdStr === "8"
+          ? translate("Only .jpg, .jpeg, .png files are allowed")
+          : translate("Only .jpg, .jpeg, .png, .xlsx, .xls, .docx, .pdf files are allowed")
+      );
+      if (inputEl) inputEl.value = "";
+      return;
+    }
+
+    if (file.size > 1000000) {
+      alert(translate("File Size Can Not Be Greater Than 1MB"));
+      if (inputEl) inputEl.value = "";
+      return;
+    }
 
     const fileUrl = URL.createObjectURL(file);
     setDocumentList((prev) =>
@@ -1850,7 +1967,7 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
               ...doc,
               image: file,
               _uploadedFilePreview: fileUrl,
-              fileType: file.type,
+              fileType: file.type || ext.replace(".", ""),
               imageBuffer: null,
               _backendFileUrl: null,
             }
@@ -1924,9 +2041,13 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
                       <input
                         type="file"
                         className="form-control"
-                        accept="image/*,application/pdf"
+                        accept=".png,.jpg,.jpeg,.docx,.pdf,.xls,.xlsx"
                         onChange={(e) =>
-                          handleFileUpload(doc.documentId, e.target.files[0])
+                          handleFileUpload(
+                            doc.documentId,
+                            e.target.files[0],
+                            e.target
+                          )
                         }
                       />
                     ),
@@ -1943,6 +2064,7 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, mode }, ref) => {
                               fileType: doc.fileType,
                               documentName: doc.documentName,
                             },
+                            API_BASE_URL,
                             translate
                           )
                         }
@@ -1975,16 +2097,25 @@ function FrmApplicationEntryMst() {
   const [key, setKey] = useState("prathmikMahiti");
   const ipAddress = useIP();
   const { user } = useAuth();
-  const userId = user?.userId;
-  const UlbId = user?.ulbId;
+  const userId = user?.userId || localStorage.getItem("userId");
+  const UlbId = user?.ulbId || localStorage.getItem("ulbId");
   const navigate = useNavigate();
+  const location = useLocation();
   const { setLoading } = useLoader();
-  // Access URL parameters for application ID
+  // Access URL parameters for application ID and @ mode (1/2 = New/Edit, 3/4 = Renewal New/Edit)
   const params = new URLSearchParams(location.search);
+  const atParam = params.get("@");
   const applicationId = params.get("applicationId");
+  const isRenewal = atParam === "3" || atParam === "4";
+  const licType = isRenewal ? "R" : "N";
+  const listReturnPath = isRenewal
+    ? "/Transaction/FrmAppliEntryList?@=2"
+    : atParam === "1" || atParam === "2"
+    ? "/Transaction/FrmAppliEntryList?@=1"
+    : "/Transaction/FrmApplicationEntryList";
 
-  // Determine mode based on applicationId
-  const mode = applicationId ? 2 : 1; // Mode 1 for New, 2 for Update
+  // Determine mode based on applicationId / @ parameter
+  const mode = applicationId || atParam === "2" || atParam === "4" ? 2 : 1; // Mode 1 for New, 2 for Update
 
   const uploadFile = async (endpoint, formData) => {
     const fullUrl = `${API_BASE_URL}/${endpoint}`;
@@ -2070,18 +2201,62 @@ function FrmApplicationEntryMst() {
         return; // Stop execution if validation fails
       }
 
-      // --- NEW VALIDATION FOR ARREARS AMOUNT ---
+      // --- VALIDATION FOR ARREARS AMOUNT (allow 0, reject blank/negative) ---
       if (
-        !prathmikMahitiValues.ArrearsAmount ||
         prathmikMahitiValues.ArrearsAmount === "" ||
-        prathmikMahitiValues.ArrearsAmount <= 0
+        prathmikMahitiValues.ArrearsAmount === null ||
+        prathmikMahitiValues.ArrearsAmount === undefined ||
+        isNaN(Number(prathmikMahitiValues.ArrearsAmount)) ||
+        Number(prathmikMahitiValues.ArrearsAmount) < 0
       ) {
         isValid = false;
         alert(translate("|| Please Enter Areas Amount ||"));
-        setKey("prathmikMahiti"); // Redirect to the tab where this field is located
-        return; // Stop execution
+        setKey("prathmikMahiti");
+        return;
       }
-      // --- END NEW VALIDATION ---
+
+      if (!selectedTradeIds || selectedTradeIds.length === 0) {
+        isValid = false;
+        alert(translate("Please Select At Least One Trade"));
+        setKey("prathmikMahiti");
+        return;
+      }
+
+      if (!tradeRateList || tradeRateList.length === 0) {
+        isValid = false;
+        alert(
+          translate("कृपया Trade Type निवडून 'Add To List' बटणावर क्लिक करा.")
+        );
+        setKey("prathmikMahiti");
+        return;
+      }
+
+      const effectiveLicType =
+        mode === 2 && prathmikMahitiValues.appliType
+          ? prathmikMahitiValues.appliType
+          : licType;
+
+      if (tradeRateList && tradeRateList.length > 0) {
+        try {
+          const flowCheckRes = await apiService.post("checkTradeFlowType", {
+            ulbId: UlbId,
+            tradeTypeIds: tradeRateList.map((item) => item.tradeTypeId),
+            licenseType: effectiveLicType,
+          });
+          if (flowCheckRes?.data && flowCheckRes.data.valid === false) {
+            isValid = false;
+            alert(
+              translate(
+                flowCheckRes.data.message || "Trade Types must be of same flowtype"
+              )
+            );
+            setKey("prathmikMahiti");
+            return;
+          }
+        } catch (flowErr) {
+          console.warn("Flowtype check skipped due to error:", flowErr);
+        }
+      }
     } else {
       console.warn(
         "FrmApplicationEntryMst - PrathmikMahitiTab ref is null. Cannot get values."
@@ -2143,7 +2318,7 @@ function FrmApplicationEntryMst() {
         }$${director.ADDRESS || ""}$${director.MOBILENO || ""}$${
           director.EMAIL || ""
         }$${director.GENDER || ""}$${director.APPLITYPEID || ""}$${
-          director.ADHARNO || ""
+          director.ADHARNO || "0"
         }`;
       })
       .join("#");
@@ -2163,13 +2338,18 @@ function FrmApplicationEntryMst() {
       );
 
       const docsToUpload = documentDetails.filter((doc) => doc.file);
+      const hasAnyExistingDoc = documentDetails.some(
+        (doc) => doc.file || doc.hasExistingFile
+      );
 
-      if (docsToUpload.length === 0) {
+      if (
+        (mode === 1 && docsToUpload.length === 0) ||
+        (mode === 2 && !hasAnyExistingDoc)
+      ) {
         isValid = false;
-        // Use the translate function for the alert message
         alert(translate("|| Please Upload At least One Document ||"));
-        setKey("kagadpatraJodane"); // Redirect the user to the correct tab
-        return; // Stop the submission process
+        setKey("kagadpatraJodane");
+        return;
       }
     } else {
       console.warn(
@@ -2243,9 +2423,17 @@ function FrmApplicationEntryMst() {
       debugger;
       const finalPayload = {
         In_UserId: userId,
-        In_Appid: applicationId || null, // Use 0 for new applications, actual ID for updates
+        In_Appid: applicationId ? Number(applicationId) : 0,
+        In_AppliNo:
+          mode === 2
+            ? prathmikMahitiValues.applicationNo ||
+              sessionStorage.getItem("AppliList_AppNo") ||
+              "0"
+            : "0",
         In_Mode: mode,
-        In_OldLicencNo: prathmikMahitiValues.licenseNo || "1",
+        In_OldLicencNo: prathmikMahitiValues.licenseNo?.trim()
+          ? prathmikMahitiValues.licenseNo.trim()
+          : null,
         In_ShopName: prathmikMahitiValues.EngShopName,
         In_PANNo: prathmikMahitiValues.PanCard,
         In_ContactNo: Number(prathmikMahitiValues.ContactNo),
@@ -2256,32 +2444,37 @@ function FrmApplicationEntryMst() {
         In_IsProd:
           prathmikMahitiValues.isItemManufactured === "yes" ? "Y" : "N",
         In_OwnSpace:
-          prathmikMahitiValues.isOwnBrandBusinessNo === "OWNER" ? "Y" : "N",
-        In_Agrmentwith: prathmikMahitiValues.OwnerName, // Renamed from agreementWith
+          prathmikMahitiValues.isOwnBrandBusinessNo === "yes" ? "Y" : "N",
+        In_Agrmentwith: prathmikMahitiValues.AggrementType,
         In_Area: Number(prathmikMahitiValues.UsedArea),
         In_IsCorpNOC:
           prathmikMahitiValues.NoObjectionCertificate === "yes" ? "Y" : "N",
         In_BusStartYr: Number(prathmikMahitiValues.YearOfCommencement),
         In_ShopActNo: prathmikMahitiValues.FormNo,
         In_foodlicno: prathmikMahitiValues.NondaniFormNo || null,
-        In_LicDays: 365, // As per original, set to null
+        In_LicDays: null,
         In_Applitrade_Str: In_Applitrade_Str_Formatted,
         In_Applitradetype_Str: In_Applitradetype_Str_Formatted,
         In_Applidirector_Str: In_Applidirector_Str_Formatted,
-        In_Source: "DEPT", // Assuming "DEPT" as a constant source
+        In_Source: "DEPT",
         In_ShopNameMar: prathmikMahitiValues.MarShopName,
-        In_PlaceOwnerName: prathmikMahitiValues.OwnerName, // Assuming this is distinct from In_Agrmentwith
+        In_PlaceOwnerName: prathmikMahitiValues.OwnerName,
         In_PlaceOwnerAddress: prathmikMahitiValues.OwnerAddress,
         In_FromDate: formatToDDMMMYYYY(prathmikMahitiValues.fromDate),
         In_ToDate: formatToDDMMMYYYY(prathmikMahitiValues.toDate),
-        in_amount: prathmikMahitiValues.amount,
-        in_lictype: "N", // As per original, set to 'N'
+        in_amount: Number(prathmikMahitiValues.amount) || 0,
+        in_lictype:
+          mode === 2 && prathmikMahitiValues.appliType
+            ? prathmikMahitiValues.appliType
+            : licType,
         in_licensetypeid: Number(prathmikMahitiValues.LicenseType),
         In_OrgId: Number(UlbId),
-        in_arreasamt: Number(prathmikMahitiValues.ArrearsAmount),
-        in_Servid: "", // As per original, set to null
-        in_CFCRecno: "", // As per original, set to null
-        in_ipaddr: ipAddress, // Hardcoded IP, consider making dynamic if needed
+        in_arreasamt: Number(prathmikMahitiValues.ArrearsAmount) || 0,
+        in_Servid: 0,
+        in_CFCRecno: "",
+        in_PropNo: "",
+        in_MarketPropNo: "",
+        in_ipaddr: ipAddress,
       };
 
       console.log(
@@ -2306,56 +2499,48 @@ function FrmApplicationEntryMst() {
           // --- Integrated Director Photo Upload Logic (Moved Here) ---
           if (directorsData.length > 0 && submittedApplicationId) {
             console.log("Attempting to upload director photos...");
+            let uploadedAnyPhoto = false;
             for (const director of directorsData) {
-              // Check if a photo file was associated with this director when added
+              let blobFile = null;
+              let fileName = "director.png";
+
               if (director._photoFile) {
-                console.log(
-                  `Uploading photo for director: ${director.DIRCTORNAME}, ID: ${director.DIRECTORID}`
-                );
+                blobFile = director._photoFile;
+                fileName = director._photoFile.name;
+              } else if (director.directorImage) {
+                try {
+                  const imgUrl = director.directorImage.startsWith("http")
+                    ? director.directorImage
+                    : `${API_BASE_URL}${director.directorImage}`;
+                  const imgRes = await fetch(imgUrl);
+                  if (imgRes.ok) {
+                    blobFile = await imgRes.blob();
+                  }
+                } catch (imgErr) {
+                  console.warn(
+                    `Could not re-fetch existing photo for director ${director.DIRCTORNAME}:`,
+                    imgErr
+                  );
+                }
+              }
 
-                const blobFile = await new Promise((resolve, reject) => {
-                  const reader = new FileReader();
-                  reader.onloadend = () => {
-                    const arrayBuffer = reader.result;
-                    const blob = new Blob([arrayBuffer], {
-                      type: director._photoFile.type,
-                    });
-                    resolve(blob);
-                  };
-                  reader.onerror = reject;
-                  reader.readAsArrayBuffer(director._photoFile);
-                });
-
+              if (blobFile) {
                 const formData = new FormData();
-
                 formData.append("directorid", director.DIRECTORID);
                 formData.append("appid", submittedApplicationId);
-                formData.append(
-                  "imagedata",
-                  blobFile,
-                  director._photoFile.name
-                );
+                formData.append("imagedata", blobFile, fileName);
 
                 try {
                   const uploadResponse = await uploadFile(
-                    // Use the new function
                     `updateDirectorPhoto`,
                     formData
                   );
-
                   if (uploadResponse.data.success) {
-                    console.log(
-                      `Photo for director ${director.DIRCTORNAME} uploaded successfully.`
-                    );
+                    uploadedAnyPhoto = true;
                   } else {
                     console.error(
                       `Photo upload failed for director ${director.DIRCTORNAME}:`,
                       uploadResponse.data.message
-                    );
-                    alert(
-                      `Failed to upload photo for ${director.DIRCTORNAME}: ${
-                        uploadResponse.data.message || "Unknown error"
-                      }`
                     );
                   }
                 } catch (error) {
@@ -2363,88 +2548,51 @@ function FrmApplicationEntryMst() {
                     `Error uploading photo for director ${director.DIRCTORNAME}:`,
                     error
                   );
-                  alert(
-                    `Error uploading photo for ${director.DIRCTORNAME}. Please try again.`
-                  );
                 }
-              } else {
-                console.log(
-                  `No photo file found for director: ${director.DIRCTORNAME}. Skipping photo upload.`
-                );
               }
             }
-            alert(translate("संचालकांचे फोटो अपलोड करणे पूर्ण झाले.")); // Overall message for director photos
+            if (uploadedAnyPhoto) {
+              alert(translate("संचालकांचे फोटो अपलोड करणे पूर्ण झाले."));
+            }
           } else {
             console.log(
               "No directors added or application ID not available for director photo upload."
             );
           }
-          // 1. Delete existing documents (if in update mode and documents exist)
-          if (submittedApplicationId) {
-            // Only attempt delete if in update mode (applicationId exists)
-            // and if there were *any* documents collected from the tab (indicating it loaded)
-            if (applicationId && documentDetails.length > 0) {
-              console.log(
-                "Attempting to delete existing documents for Application ID:",
-                submittedApplicationId
-              );
-              try {
-                const deleteResponse = await apiService.post(`DeleteDocument`, {
-                  applicationId: submittedApplicationId,
-                });
-                console.log(
-                  "DeleteDocument API response:",
-                  deleteResponse.data
-                );
-                if (deleteResponse.data.success) {
-                  alert(translate("मागील कागदपत्रे यशस्वीरित्या हटवली गेली."));
-                } else {
-                  console.warn(
-                    "DeleteDocument API returned success: false or unexpected response.",
-                    deleteResponse.data.message
-                  );
-                  alert(
-                    translate(
-                      `मागील कागदपत्रे हटवताना त्रुटी आली: ${
-                        deleteResponse.data.message || "अज्ञात त्रुटी"
-                      }`
-                    )
-                  );
-                }
-              } catch (deleteError) {
-                console.error("Error calling DeleteDocument API:", deleteError);
-                alert(
-                  translate(
-                    "कागदपत्रे हटवताना नेटवर्क किंवा सर्व्हर त्रुटी आली."
-                  )
-                );
-              }
-            } else {
-              console.log(
-                "No existing documents to delete or not in update mode."
-              );
-            }
 
-            const docsToUpload = documentDetails.filter((doc) => doc.file);
+          if (submittedApplicationId) {
+            const docsToUpload = documentDetails.filter(
+              (doc) => doc.file instanceof File
+            );
 
             if (docsToUpload.length > 0) {
               console.log(
-                "Attempting to insert new documents (FormData/multipart)..."
+                "Attempting to insert/replace uploaded documents (FormData/multipart)..."
               );
 
               for (const doc of docsToUpload) {
-                if (!(doc.file instanceof File)) {
-                  console.warn(
-                    `Skipping ${doc.documentName} — no valid file selected.`
-                  );
-                  continue;
+                if (applicationId) {
+                  try {
+                    await apiService.post(`DeleteDocument`, {
+                      applicationId: submittedApplicationId,
+                      docId: doc.documentId,
+                    });
+                  } catch (deleteError) {
+                    console.warn(
+                      `DeleteDocument warning for docId ${doc.documentId}:`,
+                      deleteError
+                    );
+                  }
                 }
 
                 const formData = new FormData();
                 formData.append("primaryDocId", doc.documentId);
-                formData.append("appliId", submittedApplicationId); // or applilid if backend expects that exact key
+                formData.append("appliId", submittedApplicationId);
                 formData.append("docId", doc.documentId);
-                formData.append("fileType", doc.file.type.split("/").pop()); // 'pdf', 'png' etc.
+                const ext = doc.file.name.includes(".")
+                  ? `.${doc.file.name.split(".").pop().toLowerCase()}`
+                  : `.${doc.file.type.split("/").pop() || "bin"}`;
+                formData.append("fileType", ext);
                 formData.append("blobDocFile", doc.file, doc.file.name);
 
                 try {
@@ -2452,11 +2600,6 @@ function FrmApplicationEntryMst() {
                     "insertApplicationDocument",
                     formData
                   );
-                  console.log(
-                    `Document ${doc.documentName} upload response:`,
-                    uploadResponse.data
-                  );
-
                   if (uploadResponse.data.success) {
                     console.log(`✅ Uploaded ${doc.documentName}`);
                   } else {
@@ -2470,23 +2613,22 @@ function FrmApplicationEntryMst() {
               }
 
               alert(translate("कागदपत्रे यशस्वीरित्या अपलोड केली!"));
-              navigate("/Transaction/FrmApplicationEntryList.aspx"); // Inform user about overall upload status
             } else {
-              console.log("No new documents selected or converted for upload.");
+              console.log("No new documents selected; existing documents retained.");
             }
+            navigate(listReturnPath);
           } else {
             console.warn(
-              "Application ID not available for document operations (this shouldn't happen if primary submission was successful)."
+              "Application ID not available for document operations."
             );
           }
         } else {
-          // Handle main application submission error
+          // Handle main application submission error - keep user on form to fix inputs
           alert(
             translate(
               response.data.OUT_ERRORMSG || "अर्ज अधिकृत करताना त्रुटी आली."
             )
           );
-          navigate("/Transaction/FrmApplicationEntryList.aspx");
         }
       } catch (error) {
         console.error(
@@ -2513,7 +2655,11 @@ function FrmApplicationEntryMst() {
       <Container className="mt-4">
         <HeaderLabel
           className="headerlabel mt-4"
-          text={translate("अर्ज नोंदणी मास्टर")}
+          text={
+            isRenewal
+              ? translate("परवाना नूतनीकरण मास्तर")
+              : translate("अर्ज नोंदणी मास्टर")
+          }
         />
         <hr />
         <Tab.Container
@@ -2578,9 +2724,7 @@ function FrmApplicationEntryMst() {
           <SaveButton
             type="button"
             text={translate("बंद")}
-            onClick={() =>
-              navigate("/Transaction/FrmApplicationEntryList.aspx")
-            }
+            onClick={() => navigate(listReturnPath)}
           />
         </div>
       </Container>

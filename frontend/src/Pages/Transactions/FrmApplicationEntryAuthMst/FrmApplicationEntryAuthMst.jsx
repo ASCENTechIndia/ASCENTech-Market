@@ -94,7 +94,7 @@ const PrathmikMahitiTab = React.forwardRef(
             ulbId: UlbId
           });
 
-          console.log("Visit Documents Response:", response.data);
+          console.log("Visit Documents Response:", response);
 
           if (response.data && response.data.success && Array.isArray(response.data.data)) {
             setVisitDocuments(response.data.data);
@@ -1192,7 +1192,7 @@ const PrathmikMahitiTab = React.forwardRef(
                   <div className="d-flex align-items-center gap-3">
                     <div style={{ minWidth: "150px" }}>
                       <Label
-                        text={`${translate("अर्जदाराचा फोटो")} :`}
+                        text={`${translate("स्थळ पाहणी फोटो")} :`}
                         required
                       />
                     </div>
@@ -1256,7 +1256,7 @@ const PrathmikMahitiTab = React.forwardRef(
                   <div className="d-flex align-items-center gap-3">
                     <div style={{ minWidth: "120px" }}>
                       <Label
-                        text={`${translate("Document")} :`}
+                        text={`${translate("स्थळ पाहणी अहवाल")} :`}
                         required
                       />
                     </div>
@@ -2410,7 +2410,7 @@ function FrmApplicationEntryAuthMst() {
             }
           }
         }
-        navigate(`/Transaction/FrmApplicationEntryAuthList.aspx`);
+        navigate(`/Transaction/FrmApplicationEntryAuthList`);
       } else {
         const errorMessage = response.data.message || response.data.Out_Errormsg || "An unknown error occurred during submission.";
         alert(translate(errorMessage));
@@ -2472,13 +2472,13 @@ function FrmApplicationEntryAuthMst() {
 
 
       if (!userPhotoFile) {
-        alert(translate("कृपया अर्जदाराचा फोटो अपलोड करा."));
+        alert(translate("कृपया स्थळ पाहणी फोटो अपलोड करा."));
         setKey("prathmikMahiti");
         return;
       }
 
       if (!userDocumentFile) {
-        alert(translate("कृपया दस्तऐवज अपलोड करा."));
+        alert(translate("कृपया स्थळ पाहणी अहवाल अपलोड करा."));
         setKey("prathmikMahiti");
         return;
       }
@@ -2690,7 +2690,7 @@ function FrmApplicationEntryAuthMst() {
         // }
 
         alert(translate(successMessage));
-        navigate(`/Transaction/FrmApplicationEntryAuthList.aspx`);
+        navigate(`/Transaction/FrmApplicationEntryAuthList`);
       } else {
         const errorMessage = response.data.OUT_ERRORMSG || "An unknown error occurred during site visit submission.";
         alert(translate(errorMessage));
@@ -2888,7 +2888,7 @@ function FrmApplicationEntryAuthMst() {
         }
 
         alert(translate(successMessage));
-        navigate(`/Transaction/FrmApplicationEntryAuthList.aspx`);
+        navigate(`/Transaction/FrmApplicationEntryAuthList`);
       } else {
         const errorMessage = response.data.OUT_ERRORMSG || "An unknown error occurred during verification.";
         alert(translate(errorMessage));

@@ -87,69 +87,123 @@ const FrmAppliVerificationMst = async (req, res) => {
       },
     });
 
+    console.log("result: ", result);
+
     console.log(
       `Found ${result.rows.length} application document details for Application ID: ${applicationId}`
     );
 
     // 6. Process the results to save BLOB to file and generate URL
+    // const processedRows = result.rows.map((row) => {
+    //   let documentFileUrl = null;
+    //   // Use the alias 'FILEBYTE' to access the BLOB data
+    //   if (
+    //     row.FILEBYTE &&
+    //     row.FILEBYTE instanceof Buffer &&
+    //     row.FILEBYTE.length > 0
+    //   ) {
+    //     let fileExtension = "bin"; // Default to generic binary if type is unknown or invalid for display
+    //     const docType = row.FileType ? String(row.FileType).toLowerCase() : "";
+
+    //     // Prioritize common image formats based on FileType
+    //     if (docType.includes("png")) {
+    //       fileExtension = "png";
+    //     } else if (docType.includes("jpeg") || docType.includes("jpg")) {
+    //       fileExtension = "jpg";
+    //     } else if (docType.includes("gif")) {
+    //       fileExtension = "gif";
+    //     } else if (docType.includes("pdf")) {
+    //       fileExtension = "pdf"; // Explicitly keep PDF as PDF
+    //     }
+
+    //     // If after checking common types, it's still 'bin', and not explicitly a PDF,
+    //     // then default to 'png' as per user's request.
+    //     if (fileExtension === "bin" && !docType.includes("pdf")) {
+    //       fileExtension = "png";
+    //       console.warn(
+    //         `Warning: FileType '${row.FileType}' for docId ${row.docId} is ambiguous/generic, defaulting to '.png' as requested.`
+    //       );
+    //     }
+
+    //     const filename = `${crypto.randomUUID()}.${fileExtension}`;
+    //     const filePath = path.join(IMAGE_UPLOAD_DIR, filename);
+
+    //     try {
+    //       fs.writeFileSync(filePath, row.FILEBYTE);
+    //       // Construct the URL. The '/images' prefix must match your Express static middleware.
+    //       documentFileUrl = `/images/${filename}`; // Assuming '/images' is the static path for all generated files
+    //       console.log(
+    //         `Saved document file to ${filePath} with extension '.${fileExtension}' and generated URL: ${documentFileUrl}`
+    //       );
+    //     } catch (fileWriteError) {
+    //       console.error(
+    //         `Error saving document file ${filename}:`,
+    //         fileWriteError
+    //       );
+    //       // If saving fails, the URL will remain null for this entry
+    //     }
+    //   }
+
+    //   // Return the row with the file URL, and remove the raw BLOB data
+    //   return {
+    //     ...row,
+    //     fileUrl: documentFileUrl, // This now holds the URL to the saved file
+    //     filebyte: undefined, // Remove the raw BLOB buffer from the final response
+    //     FILEBYTE: undefined, // Also remove the aliased BLOB buffer
+    //   };
+    // });
+
     const processedRows = result.rows.map((row) => {
+      const primaryId = row.PRIMARYDOCID;
+      const appliId   = row.APPLIID;
+      const docId     = row.DOCID;
+      const rawType   = row.FILETYPE;
+      const blob      = row.FILEBYTE;
+      const docName   = row.DOCTYPENAME;
+
       let documentFileUrl = null;
-      // Use the alias 'FILEBYTE' to access the BLOB data
-      if (
-        row.FILEBYTE &&
-        row.FILEBYTE instanceof Buffer &&
-        row.FILEBYTE.length > 0
-      ) {
-        let fileExtension = "bin"; // Default to generic binary if type is unknown or invalid for display
-        const docType = row.FileType ? String(row.FileType).toLowerCase() : "";
 
-        // Prioritize common image formats based on FileType
-        if (docType.includes("png")) {
-          fileExtension = "png";
-        } else if (docType.includes("jpeg") || docType.includes("jpg")) {
-          fileExtension = "jpg";
-        } else if (docType.includes("gif")) {
-          fileExtension = "gif";
-        } else if (docType.includes("pdf")) {
-          fileExtension = "pdf"; // Explicitly keep PDF as PDF
+      if (Buffer.isBuffer(blob) && blob.length > 0) {
+        // Magic-byte detection — never lies, never needs the declared type
+        let ext = "bin";
+        if (blob[0] === 0x25 && blob[1] === 0x50 && blob[2] === 0x44 && blob[3] === 0x46) ext = "pdf";
+        else if (blob[0] === 0x89 && blob[1] === 0x50 && blob[2] === 0x4e && blob[3] === 0x47) ext = "png";
+        else if (blob[0] === 0xff && blob[1] === 0xd8 && blob[2] === 0xff) ext = "jpg";
+        else if (blob[0] === 0x47 && blob[1] === 0x49 && blob[2] === 0x46) ext = "gif";
+
+        // Fall back to declared type only if magic bytes were inconclusive
+        if (ext === "bin" && rawType) {
+          const t = String(rawType).toLowerCase();
+          if (t.includes("pdf")) ext = "pdf";
+          else if (t.includes("png")) ext = "png";
+          else if (t.includes("jpeg") || t.includes("jpg")) ext = "jpg";
+          else if (t.includes("gif")) ext = "gif";
         }
 
-        // If after checking common types, it's still 'bin', and not explicitly a PDF,
-        // then default to 'png' as per user's request.
-        if (fileExtension === "bin" && !docType.includes("pdf")) {
-          fileExtension = "png";
-          console.warn(
-            `Warning: FileType '${row.FileType}' for docId ${row.docId} is ambiguous/generic, defaulting to '.png' as requested.`
-          );
-        }
-
-        const filename = `${crypto.randomUUID()}.${fileExtension}`;
+        const filename = `${crypto.randomUUID()}.${ext}`;
         const filePath = path.join(IMAGE_UPLOAD_DIR, filename);
-
         try {
-          fs.writeFileSync(filePath, row.FILEBYTE);
-          // Construct the URL. The '/images' prefix must match your Express static middleware.
-          documentFileUrl = `/images/${filename}`; // Assuming '/images' is the static path for all generated files
-          console.log(
-            `Saved document file to ${filePath} with extension '.${fileExtension}' and generated URL: ${documentFileUrl}`
-          );
-        } catch (fileWriteError) {
-          console.error(
-            `Error saving document file ${filename}:`,
-            fileWriteError
-          );
-          // If saving fails, the URL will remain null for this entry
+          fs.writeFileSync(filePath, blob);
+          documentFileUrl = `/images/${filename}`;
+          console.log(`Saved doc ${docId} (.${ext}, declared=${rawType}) → ${documentFileUrl}`);
+        } catch (err) {
+          console.error(`Failed writing ${filename}:`, err);
         }
+      } else {
+        console.warn(`No BLOB for doc ${docId} (app ${appliId}) — FILEBYTE=${typeof blob}`);
       }
 
-      // Return the row with the file URL, and remove the raw BLOB data
       return {
-        ...row,
-        fileUrl: documentFileUrl, // This now holds the URL to the saved file
-        filebyte: undefined, // Remove the raw BLOB buffer from the final response
-        FILEBYTE: undefined, // Also remove the aliased BLOB buffer
+        PRIMARYDOCID: primaryId,
+        APPLIID:      appliId,
+        DOCID:        docId,
+        FILETYPE:     rawType ? String(rawType).toLowerCase() : null,
+        DOCTYPENAME:  docName,
+        fileUrl:      documentFileUrl,
       };
     });
+
+    console.log("processedRows: ", processedRows);
 
     // 7. Send the Results as JSON Response
     res.status(200).json({
@@ -201,11 +255,106 @@ const FrmAppliVerificationMst = async (req, res) => {
   }
 };
 
+// const FrmAppliVerificationList = async (req, res) => {
+//   let connection; // Declare connection variable to ensure it's accessible in the finally block
+
+//   try {
+//     const { ulbId } = req.body; // Now accepting ulbId from the request body
+
+//     if (!ulbId) {
+//       console.error(
+//         "Validation Error: Missing required parameter in request body (ulbId)."
+//       );
+//       return res.status(400).json({
+//         success: false,
+//         message: "Missing required parameter: ulbId is mandatory.",
+//       });
+//     }
+
+//     const parsedUlbId = parseInt(ulbId, 10);
+
+//     if (isNaN(parsedUlbId)) {
+//       console.error(
+//         `Validation Error: Invalid input. ulbId: ${ulbId}. Expected a number.`
+//       );
+//       return res.status(400).json({
+//         success: false,
+//         message: `Invalid format for ulbId: ${ulbId}. Expected a number.`,
+//       });
+//     }
+
+//     connection = await getConnection();
+
+//     const sqlQuery = `
+//       SELECT
+//         zonename AS zonename,
+//         wardname AS wardname,
+//         num_appli_id AS applicationid,
+//         var_appli_applino AS applicationno,
+//         var_appli_applidt AS applicationdate,
+//         var_appli_shopname AS shopname,
+//         num_appli_busstartyr AS businessyear,
+//         var_appli_panno AS panno,
+//         num_appli_contactno AS contactno,
+//         var_appli_email AS email,
+//         var_appli_address AS address
+//       FROM
+//         aomk_appli_mas am
+//       INNER JOIN
+//         prop.vw_zonemas vz ON vz.zoneid = am.num_appli_zoneid AND vz.wardid = am.num_appli_wardid
+//       WHERE
+//         am.var_appli_appstatus IS NULL
+//         AND am.num_appli_ulbid = :ulbId -- Using bind variable for ULB ID
+//         AND (
+//               (am.var_appli_source = 'ONLINE' AND am.num_appli_onlcharges IS NOT NULL)
+//               OR (am.var_appli_source IN ('DEPT', 'RTS', NULL) OR am.var_appli_source IS NULL)
+//             )
+//       ORDER BY
+//         am.num_appli_id DESC
+//     `;
+
+//     const binds = {
+//       ulbId: { val: parsedUlbId, type: oracledb.NUMBER }, // Pass the parsed ULB ID
+//     };
+
+//     const result = await connection.execute(sqlQuery, binds, {
+//       outFormat: oracledb.OUT_FORMAT_OBJECT, // Return rows as JavaScript objects
+//     });
+
+//     // 6. Send the Results as JSON Response
+//     res.status(200).json({
+//       data: result.rows,
+//     });
+//   } catch (error) {
+//     // 7. Centralized Error Handling
+//     console.error("Error fetching pending applications:", error);
+
+//     if (!res.headersSent) {
+//       const clientError = {
+//         message:
+//           error.message || "An unexpected internal server error occurred.",
+//       };
+//       if (typeof error.code === "string" || typeof error.code === "number") {
+//         clientError.code = error.code;
+//       }
+//       if (typeof error.errorNum === "number") {
+//         clientError.oracleErrorNum = error.errorNum;
+//       }
+
+//       res.status(500).json({
+//         success: false,
+//         message: "Internal Server Error during fetching pending applications.",
+//         error: clientError,
+//       });
+//     }
+//   }
+// };
+
 const FrmAppliVerificationList = async (req, res) => {
-  let connection; // Declare connection variable to ensure it's accessible in the finally block
+  let connection;
 
   try {
-    const { ulbId } = req.body; // Now accepting ulbId from the request body
+    const { ulbId, userId } = req.body;
 
     if (!ulbId) {
       console.error(
@@ -218,7 +367,6 @@ const FrmAppliVerificationList = async (req, res) => {
     }
 
     const parsedUlbId = parseInt(ulbId, 10);
-
     if (isNaN(parsedUlbId)) {
       console.error(
         `Validation Error: Invalid input. ulbId: ${ulbId}. Expected a number.`
@@ -229,14 +377,43 @@ const FrmAppliVerificationList = async (req, res) => {
       });
     }
 
+    const specialUlbIds = [870, 1690];
+    const isSpecialUlb = specialUlbIds.includes(parsedUlbId);
+
+    let parsedUserId = null;
+    if (isSpecialUlb) {
+      if (!userId) {
+        console.error(
+          "Validation Error: userId is mandatory for this ulbId."
+        );
+        return res.status(400).json({
+          success: false,
+          message: `userId is mandatory when ulbId is ${parsedUlbId}.`,
+        });
+      }
+      parsedUserId = parseInt(userId, 10);
+      if (isNaN(parsedUserId)) {
+        console.error(
+          `Validation Error: Invalid input. userId: ${userId}. Expected a number.`
+        );
+        return res.status(400).json({
+          success: false,
+          message: `Invalid format for userId: ${userId}. Expected a number.`,
+        });
+      }
+    }
+
     connection = await getConnection();
 
-    const sqlQuery = `
+    let sqlQuery = `
       SELECT
         zonename AS zonename,
         wardname AS wardname,
         num_appli_id AS applicationid,
-        var_appli_applino AS applicationno,
+        CASE
+          WHEN var_appli_source = 'RTS' THEN var_appli_rtsapplino
+          ELSE var_appli_applino
+        END AS applicationno,
         var_appli_applidt AS applicationdate,
         var_appli_shopname AS shopname,
         num_appli_busstartyr AS businessyear,
@@ -247,32 +424,44 @@ const FrmAppliVerificationList = async (req, res) => {
       FROM
         aomk_appli_mas am
       INNER JOIN
-        prop.vw_zonemas vz ON vz.zoneid = am.num_appli_zoneid AND vz.wardid = am.num_appli_wardid
+        prop.vw_zonemas vz
+          ON vz.zoneid = am.num_appli_zoneid
+         AND vz.wardid = am.num_appli_wardid
       WHERE
-        am.var_appli_appstatus IS NULL
-        AND am.num_appli_ulbid = :ulbId -- Using bind variable for ULB ID
-        AND (
-              (am.var_appli_source = 'ONLINE' AND am.num_appli_onlcharges IS NOT NULL)
-              OR (am.var_appli_source IN ('DEPT', 'RTS', NULL) OR am.var_appli_source IS NULL)
-            )
-      ORDER BY
-        am.num_appli_id DESC
+        am.num_appli_ulbid = :ulbId
+        AND am.var_appli_appstatus IS NULL
     `;
 
     const binds = {
-      ulbId: { val: parsedUlbId, type: oracledb.NUMBER }, // Pass the parsed ULB ID
+      ulbId: { val: parsedUlbId, type: oracledb.NUMBER },
     };
 
+    if (isSpecialUlb) {
+      sqlQuery += `
+        AND am.num_appli_wardid IN (
+          SELECT num_warduser_wardid
+          FROM aomk_warduser_config
+          WHERE num_warduser_userid = :userId
+            AND num_warduser_ulbid   = :ulbId
+        )
+        AND (
+          (am.var_appli_source IN ('ONLINE', 'MAHA') AND am.num_appli_onlcharges IS NOT NULL)
+          OR (am.var_appli_source IN ('DEPT', 'RTS') OR am.var_appli_source IS NULL)
+        )
+      `;
+      binds.userId = { val: parsedUserId, type: oracledb.NUMBER };
+    }
+
+    sqlQuery += ` ORDER BY am.num_appli_id DESC `;
+
     const result = await connection.execute(sqlQuery, binds, {
-      outFormat: oracledb.OUT_FORMAT_OBJECT, // Return rows as JavaScript objects
+      outFormat: oracledb.OUT_FORMAT_OBJECT,
     });
 
-    // 6. Send the Results as JSON Response
     res.status(200).json({
       data: result.rows,
     });
   } catch (error) {
-    // 7. Centralized Error Handling
     console.error("Error fetching pending applications:", error);
 
     if (!res.headersSent) {
@@ -292,6 +481,14 @@ const FrmAppliVerificationList = async (req, res) => {
         message: "Internal Server Error during fetching pending applications.",
         error: clientError,
       });
+    }
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing DB connection:", closeErr);
+      }
     }
   }
 };

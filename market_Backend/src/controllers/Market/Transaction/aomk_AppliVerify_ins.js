@@ -41,7 +41,9 @@ const aomk_AppliVerify_ins = async (req, res) => {
             in_ipaddr,
             In_siuser,
             in_PropNo,
-            in_MarketPropNo
+            in_MarketPropNo,
+            In_AuthFlag,
+            In_AuthRemark,
         } = req.body;
 
         // --- Minimal validation ---
@@ -93,6 +95,8 @@ const aomk_AppliVerify_ins = async (req, res) => {
                     In_siuser             => :In_siuser,
                     in_PropNo             => :in_PropNo,
                     in_MarketPropNo       => :in_MarketPropNo,
+                    in_authflag           => :in_authflag,
+                    in_authremark         => :in_authremark,
                     Out_Errorcode         => :Out_Errorcode,
                     Out_Errormsg          => :Out_Errormsg,
                     Out_Appid             => :Out_Appid,
@@ -138,6 +142,8 @@ const aomk_AppliVerify_ins = async (req, res) => {
             In_siuser,
             in_PropNo: in_PropNo || null,
             in_MarketPropNo: in_MarketPropNo || null,
+            in_authflag:     In_AuthFlag     || 'V',
+            in_authremark:   In_AuthRemark   || null,
             Out_Errorcode: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
             Out_Errormsg: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 4000 },
             Out_Appid: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
@@ -146,7 +152,11 @@ const aomk_AppliVerify_ins = async (req, res) => {
 
         const options = { autoCommit: true };
 
+        console.log("binds: ", binds)
+
         const result = await connection.execute(sql, binds, options);
+
+        console.log("result: ", result)
 
         const { Out_Errorcode, Out_Errormsg, Out_Appid, Out_AppliNo } = result.outBinds;
 

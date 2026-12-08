@@ -112,6 +112,14 @@ const FrmApplicationEntryMst = async (req, res) => {
         error: clientError,
       });
     }
+  } finally {
+    if (connection) {
+      try { 
+        await connection.close();
+      } catch (closeError) {
+        console.error("Error closing database connection:", closeError);
+      }
+    }
   }
 };
 
@@ -242,6 +250,14 @@ const getApplicationTradeDetailsByAppId = async (req, res) => {
         error: clientError,
       });
     }
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeError) {
+        console.error("Error closing database connection:", closeError);
+      }
+    }
   }
 };
 
@@ -277,6 +293,7 @@ const getWardName = async (req, res) => {
 
     connection = await getConnection();
 
+    const wardFilter = parsedUlbId === 870 ? "AND wardid <> '1501'" : "";
     const sqlQuery = `
       SELECT DISTINCT
         wardname AS wardName,
@@ -285,6 +302,7 @@ const getWardName = async (req, res) => {
         prop.vw_zonemas
       WHERE
         ulbid = :ulbId
+        ${wardFilter}
     `;
 
     // 4. Define Bind Parameters
@@ -319,6 +337,14 @@ const getWardName = async (req, res) => {
           "Internal Server Error during fetching distinct ward names and IDs.",
         error: clientError,
       });
+    }
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeError) {
+        console.error("Error closing database connection:", closeError);
+      }
     }
   }
 };
@@ -401,6 +427,14 @@ const getDistinctZones = async (req, res) => {
         error: clientError,
       });
     }
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeError) {
+        console.error("Error closing database connection:", closeError);
+      }
+    }
   }
 };
 
@@ -437,9 +471,14 @@ const getTradeTypesByCategory = async (req, res) => {
 
     connection = await getConnection();
 
+    const tradeTypeNameExpr =
+      parsedUlbId === 930
+        ? "atm.var_tradetype_shortname || '.' || arm.num_rate_tradetypename"
+        : "arm.num_rate_tradetypename";
+
     const sqlQuery = `
       SELECT
-        arm.num_rate_tradetypename, -- Assuming this column exists in aomk_rate_mas based on user's query
+        ${tradeTypeNameExpr} AS num_rate_tradetypename,
         arm.num_rate_id AS tradeTypeId
       FROM
         aomk_rate_mas arm
@@ -492,6 +531,14 @@ const getTradeTypesByCategory = async (req, res) => {
           "Internal Server Error during fetching trade types by category.",
         error: clientError,
       });
+    }
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeError) {
+        console.error("Error closing database connection:", closeError);
+      }
     }
   }
 };
@@ -582,6 +629,14 @@ const getAppliTradeTypeDetails = async (req, res) => {
         error: clientError,
       });
     }
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeError) {
+        console.error("Error closing database connection:", closeError);
+      }
+    }
   }
 };
 
@@ -603,7 +658,8 @@ const getApplicationDetails = async (req, res) => {
         var_appli_ownspace, var_appli_agrmentwith, num_appli_area, var_appli_iscorpnoc, num_appli_busstartyr,
         var_appli_shopactno, var_appli_foodlicno, num_appli_licdays, var_appli_shopnamemar, 
         var_appli_placeownername, var_appli_placeowneraddress, dat_appli_fromdt, dat_appli_todt,
-        NVL(num_appli_amount, 0) AS amount, NVL(num_appli_arreasamt, 0) AS arreasamt
+        NVL(num_appli_amount, 0) AS amount, NVL(num_appli_arreasamt, 0) AS arreasamt,
+        num_appli_licensetypeid, var_appli_propno, var_appli_marketpropno, var_appli_type
       FROM aomk_appli_mas
       WHERE num_appli_id = :appId AND num_appli_UlbId = :orgId
     `;
@@ -833,6 +889,82 @@ const aomk_appli_ins = async (req, res) => {
 }; 
 
 
+const checkTradeFlowType = async (req, res) => {
+  let connection;
+
+  try {
+    const { ulbId, tradeTypeIds, licenseType = "N" } = req.body;
+
+    if (!ulbId || !Array.isArray(tradeTypeIds) || tradeTypeIds.length === 0) {
+      return res.status(200).json({ success: true, valid: true });
+    }
+
+    const parsedUlbId = parseInt(ulbId, 10);
+    const parsedIds = tradeTypeIds
+      .map((id) => parseInt(id, 10))
+      .filter((id) => !isNaN(id));
+
+    if (isNaN(parsedUlbId) || parsedIds.length === 0) {
+      return res.status(200).json({ success: true, valid: true });
+    }
+
+    connection = await getConnection();
+
+    const bindPlaceholders = parsedIds.map((_, idx) => `:ttId${idx}`).join(", ");
+    const binds = {
+      ulbId: { val: parsedUlbId, type: oracledb.NUMBER },
+      licenseType: { val: String(licenseType || "N"), type: oracledb.STRING },
+    };
+    parsedIds.forEach((id, idx) => {
+      binds[`ttId${idx}`] = { val: id, type: oracledb.NUMBER };
+    });
+
+    const sqlQuery = `
+      SELECT var_onltradeconfig_flowtype AS v_flowtype
+      FROM aomk_onltradeconfig_mas
+      WHERE num_onltradeconfig_ulbid = :ulbId
+        AND num_onltradeconfig_tradetype IN (${bindPlaceholders})
+        AND var_onltradeconfig_licensetype = :licenseType
+    `;
+
+    const result = await connection.execute(sqlQuery, binds, {
+      outFormat: oracledb.OUT_FORMAT_OBJECT,
+    });
+
+    let containsC = false;
+    let containsS = false;
+    for (const row of result.rows || []) {
+      const flowType = String(row.V_FLOWTYPE || "").trim().toUpperCase();
+      if (flowType === "C") containsC = true;
+      if (flowType === "S") containsS = true;
+    }
+
+    const valid = !(containsC && containsS);
+    return res.status(200).json({
+      success: true,
+      valid,
+      message: valid ? "" : "Trade Types must be of same flowtype",
+    });
+  } catch (error) {
+    console.error("Error checking trade flowtype:", error);
+    return res.status(500).json({
+      success: false,
+      valid: false,
+      message: "Error checking trade flowtype.",
+      error: error.message,
+    });
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing Oracle connection:", closeErr);
+      }
+    }
+  }
+};
+
+
 module.exports = {
   FrmApplicationEntryMst,
   getLicenseTypes,
@@ -842,5 +974,6 @@ module.exports = {
   getTradeTypesByCategory,
   getAppliTradeTypeDetails,
   getApplicationDetails,
-  aomk_appli_ins
+  aomk_appli_ins,
+  checkTradeFlowType,
 };

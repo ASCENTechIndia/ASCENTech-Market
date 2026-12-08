@@ -141,13 +141,28 @@ const aomk_appli_auth_ins = async (req, res) => {
 
     console.log("result", result);
 
+    const binds = result.outBinds || {};
+
+    const outCode = binds.Out_Errorcode;
+    const isSuccess = outCode === 9999 || outCode === null || outCode === undefined;
+
     res.json({
-      status: "success",
-      Out_Errorcode: result.outBinds.Out_Errorcode,
-      Out_Errormsg: result.outBinds.Out_Errormsg
+      status: isSuccess ? "success" : "error",
+      success: isSuccess,
+      Out_Errorcode: outCode ?? 9999,              // normalize null → 9999
+      Out_Errormsg:
+        binds.Out_Errormsg ??
+        (isSuccess ? "Application Authorised successfully" : "Unknown error"),
+      // appId: ,
     });
+
+    // res.json({
+    //   status: "success",
+    //   Out_Errorcode: result.outBinds.Out_Errorcode,
+    //   Out_Errormsg: result.outBinds.Out_Errormsg
+    // });
   } catch (err) {
-    console.error("Error in aomk_appli_auth_ins:", err);
+    console.error("Error in aomk_appli_auth_ins / Aomk_Appli_Auth_Insbkp:", err);
     res.status(500).json({ error: err.message });
   } finally {
     if (connection) {

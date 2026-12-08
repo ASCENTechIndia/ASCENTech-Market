@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import Header from "../../../HOC/Header/Header";
 import Navbar from "../../../HOC/Navbar/Navbar";
 import HeaderLabel from "../../../Components/HeaderLabel/HeaderLabel";
@@ -11,9 +12,28 @@ import { useAuth } from "../../../Context/AuthContext";
 import apiService from "../../../../apiService";
 import Table from "../../../Components/Table/Table";
 
+const formatDateDDMMYYYY = (dateValue) => {
+  if (!dateValue) return "-";
+  if (typeof dateValue === "string" && /^\d{2}\/\d{2}\/\d{4}$/.test(dateValue.trim())) {
+    return dateValue.trim();
+  }
+  const parsed = new Date(dateValue);
+  if (isNaN(parsed.getTime())) {
+    return String(dateValue);
+  }
+  const day = String(parsed.getDate()).padStart(2, "0");
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const year = parsed.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
 function FrmApplicationEntryList() {
   const { translate } = useLanguage();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const queryMode = new URLSearchParams(location.search).get("@");
+  const isRenewalList = queryMode === "2";
   const ulbId = user?.ulbId || user?.UlbId || localStorage.getItem("ulbId");
 
   const [applications, setApplications] = useState([]);
@@ -26,13 +46,25 @@ function FrmApplicationEntryList() {
 
     const fetchApplications = async () => {
       try {
-        const response = await apiService.post("FrmApplicationEntryList", { ulbId });
+        const response = await apiService.post("FrmApplicationEntryList", {
+          ulbId,
+          mode: queryMode,
+          currentPath: location.pathname,
+        });
+        if (
+          response?.data?.corporationCode === "SMKC" &&
+          location.pathname !== "/FrmAppliEntryList"
+        ) {
+          const targetRedirect =
+            response?.data?.redirectTo ||
+            `/FrmAppliEntryList?@=${queryMode || "1"}`;
+          navigate(targetRedirect, {
+            replace: true,
+          });
+          return;
+        }
         if (response?.data?.data && Array.isArray(response.data.data)) {
-          const dataWithChecked = response.data.data.map((row) => ({
-            ...row,
-            checked: false, // needed for table checkbox
-          }));
-          setApplications(dataWithChecked);
+          setApplications(response.data.data);
         } else {
           setApplications([]);
         }
@@ -43,23 +75,43 @@ function FrmApplicationEntryList() {
     };
 
     fetchApplications();
-  }, [ulbId]);
+  }, [ulbId, location.pathname, navigate, queryMode]);
 
-  // Filter applications based on search
-  const filteredApplications = applications.filter((row) => {
-    if (!searchTerm) return true;
-    const lower = searchTerm.toLowerCase();
-    return (
-      (row.SHOPNAME?.toLowerCase().includes(lower) || false) ||
-      (row.APPLICATIONNO?.toLowerCase().includes(lower) || false) ||
-      (row.WARDNAME?.toLowerCase().includes(lower) || false) ||
-      (row.ZONENAME?.toLowerCase().includes(lower) || false)
-    );
-  });
+  // Filter applications based on search across all displayed columns (matching .NET filterGrid)
+  const filteredApplications = useMemo(() => {
+    const trimmed = searchTerm.trim().toLowerCase();
+    if (!trimmed) return applications;
 
-  // Handle select button click
+    const words = trimmed.split(/\s+/);
+    return applications.filter((row) => {
+      const searchableText = [
+        row.ZONENAME,
+        row.WARDNAME,
+        row.APPLICATIONNO,
+        formatDateDDMMYYYY(row.APPLICATIONDATE),
+        row.SHOPNAME,
+        row.BUSINESSYEAR,
+        row.PANNO,
+        row.CONTACTNO,
+        row.EMAIL,
+        row.ADDRESS,
+      ]
+        .filter((val) => val !== null && val !== undefined)
+        .map((val) => String(val).toLowerCase())
+        .join(" ");
+
+      return words.every((word) => searchableText.includes(word));
+    });
+  }, [applications, searchTerm]);
+
+  // Handle select button click (?@=4 for renewal list @=2, ?@=2 for normal list)
   const handleSelectApplication = (applicationId, applicationNo) => {
-    window.location.href = `/Transaction/FrmApplicationEntryMst.aspx?applicationId=${applicationId}`;
+    sessionStorage.setItem("AppliList_AppId", applicationId ?? "");
+    sessionStorage.setItem("AppliList_AppNo", applicationNo ?? "");
+    const targetAt = isRenewalList ? "4" : "2";
+    navigate(
+      `/Transaction/FrmApplicationEntryMst?@=${targetAt}&applicationId=${applicationId}`
+    );
   };
 
   // Table headers and mapping
@@ -100,9 +152,7 @@ function FrmApplicationEntryList() {
         onClick={() => handleSelectApplication(row.APPLICATIONID, row.APPLICATIONNO)}
       />
     ),
-    APPLICATIONDATE: row.APPLICATIONDATE
-      ? new Date(row.APPLICATIONDATE).toLocaleDateString()
-      : "-",
+    APPLICATIONDATE: formatDateDDMMYYYY(row.APPLICATIONDATE),
   }));
 
   return (
@@ -135,7 +185,9 @@ function FrmApplicationEntryList() {
                   <SaveButton
                     type="button"
                     text={translate("नविन जोडा")}
-                    to="/Transaction/FrmApplicationEntryMst.aspx"
+                    to={`/Transaction/FrmApplicationEntryMst?@=${
+                      isRenewalList ? "3" : "1"
+                    }`}
                   />
                 </div>
               </div>
@@ -148,15 +200,6 @@ function FrmApplicationEntryList() {
             headers={headers}
             data={tableData}
             keyMapping={keyMapping}
-            checkboxIdentifier="APPLICATIONID"
-            onCheckboxChange={(id, field, value) => {
-              setApplications((prev) =>
-                prev.map((row) => (row.APPLICATIONID === id ? { ...row, [field]: value } : row))
-              );
-            }}
-            onSelectAllChange={(isChecked) => {
-              setApplications((prev) => prev.map((row) => ({ ...row, checked: isChecked })));
-            }}
             noDataMessage={translate("No data found")}
           />
         </div>

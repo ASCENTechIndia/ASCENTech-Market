@@ -144,7 +144,7 @@ function FrmApplicationEntryList() {
             data={filteredApplications.map((row) => ({
               option: (
                 <LinkButton
-                  to={`/Transaction/FrmAppliVerificationMst.aspx?applicationId=${row.APPLICATIONID}`}
+                  to={`/Transaction/FrmAppliVerificationMst?applicationId=${row.APPLICATIONID}`}
                   text={translate("निवडा")}
                   onClick={() => handleLinkButtonClick(row.APPLICATIONNO)}
                 />

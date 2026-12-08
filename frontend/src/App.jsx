@@ -115,12 +115,12 @@ function App() {
     ["/Masters/FrmTradeCategoryConfig", <FrmTradeCategoryConfig />],
     ["/Transaction/FrmApplicationEntryList", <FrmApplicationEntryList />],
     ["/Transaction/FrmAppliEntryList", <FrmApplicationEntryList />],
-    ["/Transaction/FrmApplicationEntryMst.aspx", <FrmApplicationEntryMst />],
+    ["/Transaction/FrmApplicationEntryMst", <FrmApplicationEntryMst />],
     [
       "/Transaction/FrmAppliVerificationList",
       <FrmAppliVerificationList />,
     ],
-    ["/Transaction/FrmAppliVerificationMst.aspx", <FrmAppliVerificationMst />],
+    ["/Transaction/FrmAppliVerificationMst", <FrmAppliVerificationMst />],
     [
       "/Transaction/FrmApplicationEntryAuthList",
       <FrmApplicationEntryAuthList />,

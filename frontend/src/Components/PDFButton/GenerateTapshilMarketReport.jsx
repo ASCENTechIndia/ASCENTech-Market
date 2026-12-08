@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
   },
   datePageBlock: {
     fontSize: 8,
-    marginTop: 0, 
+    // marginTop: 0, 
     width: '20%', 
     marginTop: 40,
     alignItems: 'flex-end', // Align text to the right

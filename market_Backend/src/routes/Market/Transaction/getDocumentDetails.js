@@ -1,8 +1,11 @@
 const express = require("express");
-const getDocumentDetails = require("../../../controllers/Market/Transaction/getDocumentDetails");
+const { getDocumentDetails } = require("../../../controllers/Market/Transaction/getDocumentDetails");
+const { getSiteVisitDocuments } = require("../../../controllers/Market/Transaction/getDocumentDetails");
 const router = express.Router();
 
 router.post("/DocumentDetails", getDocumentDetails);
+
+router.post("/SiteVisitDocuments", getSiteVisitDocuments);
 
 module.exports = router;
 

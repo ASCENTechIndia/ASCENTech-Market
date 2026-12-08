@@ -1537,7 +1537,7 @@ const SanchalakMahitiTab = forwardRef(({ setDirectorData, onSubmit }, ref) => {
   );
 });
 
-const BASE_API_URL = "http://localhost:5000";
+const BASE_API_URL = import.meta.env.VITE_API_BASE_URL;
 const KagadpatraJodaneTab = forwardRef(({ applicationId, onSubmit }, ref) => {
   useImperativeHandle(ref, () => ({
     triggerFinalSubmit: () => {
@@ -1579,6 +1579,7 @@ const KagadpatraJodaneTab = forwardRef(({ applicationId, onSubmit }, ref) => {
             remarks: doc.REMARKS || "",
             checked: false,
           }));
+          console.log("initializedDocuments: ", initializedDocuments);
           setDocuments(initializedDocuments);
         } else {
           console.warn("⚠️ Unexpected API response format:", data);
@@ -1731,6 +1732,12 @@ function FrmAppliVerificationMst() {
   const userId = user?.userId;
   const initialApplicationNo = localStorage.getItem("applicationNo");
 
+  const [verifyAction, setVerifyAction] = useState("V"); 
+  const [rejectRemark, setRejectRemark] = useState("");
+
+  const PCMC_ULBS = [1070, 1850];
+  const isPcmc = PCMC_ULBS.includes(Number(UlbId));
+
   // Use useState to hold the application number, initialized with the retrieved value
   const [applicationNo, setApplicationNo] = useState(initialApplicationNo);
 
@@ -1763,6 +1770,11 @@ function FrmAppliVerificationMst() {
     if (!currentDirectorList || currentDirectorList.length === 0) {
       alert("|| Please Add At least One Director ||");
       setKey("sanchalakMahiti");
+      return;
+    }
+
+    if (isPcmc && verifyAction === "R" && rejectRemark.trim() === "") {
+      alert("Please enter Rejection Remark");
       return;
     }
 
@@ -1844,6 +1856,11 @@ function FrmAppliVerificationMst() {
       }
     };
 
+    const In_AuthFlag    = isPcmc ? (verifyAction || "V") : "V";   // "V" or "R"
+    const In_AuthRemark  = isPcmc && verifyAction === "R"
+                        ? (rejectRemark || "")
+                        : "";
+
     // Build API payload
     const body = {
       In_UserId: userId,
@@ -1882,6 +1899,8 @@ function FrmAppliVerificationMst() {
       In_siuser: 101,
       in_PropNo: prathmikData.PropNo || "",
       in_MarketPropNo: prathmikData.MarketPropNo || "",
+      In_AuthFlag:   In_AuthFlag,
+      In_AuthRemark: In_AuthRemark || null,
     };
 
     try {
@@ -1890,10 +1909,11 @@ function FrmAppliVerificationMst() {
       // Upload all director photos after main submission
       await uploadAllDirectorPhotos();
 
-      alert(
-        `|| Application Verified Successfully, Application No:${applicationId} ||`
-      );
-      navigate("/Transaction/FrmAppliVerificationList.aspx");
+      console.log("res: ", res);
+
+      // alert(res.data.data.message || `|| Application Verified Successfully, Application No:${applicationId} ||`);
+      alert(res.data.message);
+      navigate("/Transaction/FrmAppliVerificationList");
     } catch (err) {
       console.error("Submit error:", err);
       if (err.response) {
@@ -1999,6 +2019,60 @@ function FrmAppliVerificationMst() {
               />
             </Tab.Pane>
           </Tab.Content>
+
+          {isPcmc && (
+            <div className="row mb-3 mt-3">
+              <div className="col-md-4">
+                <div className="d-flex gap-3 mt-1">
+                  <div className="form-check">
+                    <input
+                      type="radio"
+                      id="verifyV"
+                      name="verifyAction"
+                      className="form-check-input"
+                      value="V"
+                      checked={verifyAction === "V"}
+                      onChange={(e) => {
+                        setVerifyAction(e.target.value);
+                        setRejectRemark("");   // clear remark when switching to verify
+                      }}
+                    />
+                    <label htmlFor="verifyV" className="form-check-label">
+                      {translate("मंजूर")}
+                    </label>
+                  </div>
+                  <div className="form-check">
+                    <input
+                      type="radio"
+                      id="verifyR"
+                      name="verifyAction"
+                      className="form-check-input"
+                      value="R"
+                      checked={verifyAction === "R"}
+                      onChange={(e) => setVerifyAction(e.target.value)}
+                    />
+                    <label htmlFor="verifyR" className="form-check-label">
+                      {translate("रद्द")}
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {verifyAction === "R" && (
+                <div className="col-md-8">
+                  <Label text={translate("Rejection Remark")} required />
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={rejectRemark}
+                    onChange={(e) => setRejectRemark(e.target.value)}
+                    placeholder={translate("Rejection Remark")}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="d-flex justify-content-center flex-direction-row gap-4 mt-4">
             <SaveButton
               text={translate("अर्ज जतन करा ")}
@@ -2016,7 +2090,7 @@ function FrmAppliVerificationMst() {
               type="button"
               text={translate("बंद")}
               onClick={() => {
-                navigate("/HomePage/Dashboard.aspx");
+                navigate("/HomePage/Dashboard");
               }}
             />
           </div>

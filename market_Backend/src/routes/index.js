@@ -362,6 +362,10 @@ router.use("/", getCompletedApplications);
 const FilterApp= require("./Market/Reports/FrmCertiPrint.js")
 router.use("/",FilterApp)
 
+const FrmSiteVisit = require("./Market/Transaction/FrmSiteVisit");
+router.use("/", FrmSiteVisit);
 
+const FrmLicenceEntryList = require("./Market/Transaction/FrmLicenseEntryList.js")
+router.use("/",FrmLicenceEntryList)
 
 module.exports = router;
