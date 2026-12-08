@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import TextBox from "../../Components/TextBox/TextBox";
 import "./login.css";
@@ -15,7 +14,6 @@ import AdminPortal from "../../../public/assets/Images/BgLoginWeb.jpg";
 
 const Login = () => {
   const [captchaValid, setCaptchaValid] = useState(false);
-  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
   const { translate } = useLanguage();
   const [error, setError] = useState(null);
   const [navbarText, setNavbarText] = useState({ text1: "", text2: "" });
@@ -25,8 +23,9 @@ const Login = () => {
   const [realPassword, setRealPassword] = useState("");
   const [displayPassword, setDisplayPassword] = useState("");
   const [formData, setFormData] = useState({ in_UserId: "", in_password: "" });
-
+  
   const { login } = useAuth();
+  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL; //REQIRED ONLY for UAT login
 
   useEffect(() => {
     const fetchLogo = async () => {
@@ -69,7 +68,6 @@ const Login = () => {
   };
 
   // normal login
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
@@ -110,7 +108,6 @@ const Login = () => {
   };
 
   //without sso
-
   // const loginUser = async (userid, password) => {
   //   const res = await axios.post(`${API_BASE_URL}/login`, { in_UserId: userid, in_password: password }, { withCredentials: true });
 
