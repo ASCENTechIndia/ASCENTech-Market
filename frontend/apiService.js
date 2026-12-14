@@ -2,6 +2,7 @@
 import CryptoJS from "crypto-js";
 
 const API_SECRET = "your-secret-key"; // Must match backend
+// const BASE_API_URL = "https://marketapi.nagarkaryavalinew.com";
 // const BASE_API_URL = "https://marketapi.nagarkaryavalinewuat.com";
 const BASE_API_URL = "http://localhost:5000"
 

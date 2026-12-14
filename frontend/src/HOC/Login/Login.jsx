@@ -24,7 +24,7 @@ const Login = () => {
   const [realPassword, setRealPassword] = useState("");
   const [displayPassword, setDisplayPassword] = useState("");
   const [formData, setFormData] = useState({ in_UserId: "", in_password: "" });
-  
+
   const { login } = useAuth();
   const API_BASE_URL = import.meta.env.VITE_API_BASE_URL; //REQIRED ONLY for UAT login
 
@@ -109,16 +109,24 @@ const Login = () => {
   };
 
   //without sso
+
   // const loginUser = async (userid, password) => {
-  //   const res = await axios.post(`${API_BASE_URL}/login`, { in_UserId: userid, in_password: password }, { withCredentials: true });
+  //   const res = await axios.post(`${API_BASE_URL}/login`, {
+  //     in_UserId: userid,
+  //     in_password: password,
+  //   });
 
   //   if (!res?.data || typeof res.data !== "object") {
   //     throw new Error("Invalid response");
   //   }
-  //   if (res.data?.user?.errorCode === 9999) {
+
+  //   if (res.data?.result?.out_ErrorCode === 0 || res.data.token) {
   //     return res.data;
+  //   } else {
+  //     throw new Error(
+  //       res.data?.result?.Out_ErrorMsg || "Invalid username or password."
+  //     );
   //   }
-  //   throw new Error(res.data?.user?.errorMsg || "Invalid username or password.");
   // };
 
   // const handleSubmit = async (e) => {
@@ -137,12 +145,11 @@ const Login = () => {
 
   //   try {
   //     const data = await loginUser(formData.in_UserId, formData.in_password);
-  //     const { user, token } = data;
-
-  //     login(user, token);
+  //     const { token, user } = data;
   //     localStorage.setItem("token", token);
   //     localStorage.setItem("user", JSON.stringify(user));
-  //     sessionStorage.setItem("cfcSession", "true");
+
+  //     login(user, token);
   //     if (user.otpValidate === "Y") {
   //       navigate("/otp-verification", {
   //         state: {
@@ -167,26 +174,20 @@ const Login = () => {
 
   //     const data = await loginUser(userid, password);
 
-  //     const { user, token } = data;
+  //     const { token, user } = data;
 
   //     localStorage.setItem("token", token);
   //     localStorage.setItem("user", JSON.stringify(user));
 
   //     login(user, token);
-  //     sessionStorage.setItem("cfcSession", "true");
 
-  //     window.history.replaceState(
-  //       {},
-  //       document.title,
-  //       window.location.pathname
-  //     );
+  //     // if (user.otpValidate === "Y") {
+  //     //   navigate("/otp-verification");
+  //     // } else {
   //     navigate("/HomePage/Dashboard");
   //     // }
 
   //   } catch (err) {
-  //     console.error("❌ SILENT LOGIN ERROR:", err);
-  //     console.error("❌ response:", err.response?.data);
-
   //     setError(err.message || "Silent login failed.");
   //   } finally {
   //     setLoading(false);
@@ -200,17 +201,12 @@ const Login = () => {
   //     console.log("🔥 validate response", outBinds);
 
   //     if (outBinds?.out_ErrorCode === 9999) {
-  //       console.log("✅ Valid token, logging in silently...");
   //       await handleSilentSubmit(outBinds.out_userid, outBinds.out_encpassword);
   //       return true;
   //     } else {
-  //       console.log("❌ Invalid token, redirect needed");
   //       return false;
   //     }
   //   } catch (err) {
-  //     console.error("❌ API call failed:", err);
-  //     // 🔍 Full Axios error breakdown
-  //     // console.error("📂 Full error object:", err);
   //     return false;
   //   }
   // };
@@ -219,7 +215,8 @@ const Login = () => {
   //   const checkSession = async () => {
   //     const ok = await validateTokenAndLogin();
   //     if (!ok) {
-  //       window.location.href = "https://nagarkaryavalinewuat.com/";
+  //       window.location.href = "https://nagarkaryavalinew.com/";
+  //       // window.location.href = "https://nagarkaryavalinewuat.com/";
   //     }
   //   };
   //   checkSession();

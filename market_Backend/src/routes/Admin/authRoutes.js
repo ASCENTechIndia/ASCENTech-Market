@@ -44,6 +44,6 @@ router.post("/api/login", authLogin);
 router.get("/api/me", checkJwt, getMe);
 router.post("/api/refresh", refreshToken);
 router.post("/api/logout", logout);
-router.get("/me", getCurrentUser);
+// router.get("/me", getCurrentUser);
 
 module.exports = router;

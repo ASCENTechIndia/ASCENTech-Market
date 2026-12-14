@@ -35,11 +35,11 @@ function FrmApplicationEntryAuthList() {
       const mode = urlParams.get('@');
 
       const response = await apiService.post(
-        `FrmApplicationEntryAuthList`,
+        `site-visit-applications`,
         { 
-          ulbId: UlbId,
+          OrgId: UlbId,
           Mode: mode,
-          userId: userId 
+          UserId: userId 
         }
       );
 

@@ -14,8 +14,7 @@ const PORT = process.env.PORT || 5000;
 const NODE_ENV = process.env.NODE_ENV || "development";
 const IS_PROD = NODE_ENV === "production";
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET || "your_secret_key";
+const SESSION_SECRET = process.env.SESSION_SECRET || "your_secret_key";
 app.use(cookieParser());
 // Disable caching
 app.use((req, res, next) => {
@@ -30,6 +29,7 @@ app.use((req, res, next) => {
 app.use(
   cors({
     origin: [
+      /\.nagarkaryavalinew\.com$/,
       /\.nagarkaryavalinewuat\.com$/,
       "http://localhost:5173",
     ],
@@ -51,7 +51,7 @@ app.use(
       secure: IS_PROD,
       sameSite: "Strict",
       domain: IS_PROD
-        ? ".nagarkaryavalinewuat.com"
+        ? ".nagarkaryavalinew.com"
         : undefined,
       maxAge: 60 * 60 * 1000,
     },
