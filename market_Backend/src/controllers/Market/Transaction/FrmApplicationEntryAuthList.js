@@ -1,98 +1,357 @@
 const oracledb = require("oracledb");
 const { getConnection } = require("../../../config/database");
 
+// const FrmApplicationEntryAuthList = async (req, res) => {
+//   let connection;
+//   let result;
+
+//   try {
+//     const { ulbId } = req.body;
+
+//     if (!ulbId) {
+//       console.error(
+//         "Validation Error: Missing required parameter in request body (ulbId)."
+//       );
+//       return res.status(400).json({
+//         success: false,
+//         message:
+//           "Missing required parameter in request body: ulbId is mandatory.",
+//       });
+//     }
+
+//     const parsedUlbId = parseInt(ulbId, 10);
+
+//     if (isNaN(parsedUlbId)) {
+//       console.error(
+//         `Validation Error: Invalid input. ulbId: ${ulbId}. Expected a number.`
+//       );
+//       return res.status(400).json({
+//         success: false,
+//         message: `Invalid format for ulbId: ${ulbId}. Expected a number.`,
+//       });
+//     }
+
+//     const appStatus = parsedUlbId === 870 || parsedUlbId === 1690 ? "ADV" : "V";
+
+//     connection = await getConnection();
+
+//     const sqlQuery = `
+//       SELECT
+//         zm.zonename AS zonename,
+//         zm.wardname AS wardname,
+//         app.num_appli_id AS applicationid,
+//         app.var_appli_applino AS applicationno,
+//         app.var_appli_applidt AS applicationdate,
+//         app.var_appli_shopname AS shopname,
+//         app.num_appli_busstartyr AS Businessyear,
+//         app.var_appli_panno AS panno,
+//         app.num_appli_contactno AS contactno,
+//         app.var_appli_email AS email,
+//         app.var_appli_address AS address
+//       FROM
+//         aomk_appli_mas app
+//       INNER JOIN
+//         prop.vw_zonemas zm ON zm.zoneid = app.num_appli_zoneid AND zm.wardid = app.num_appli_wardid
+//       WHERE
+//         app.var_appli_appstatus = :appStatus
+//         AND app.num_appli_ulbid = :ulbId
+//       ORDER BY
+//         app.num_appli_id DESC
+//     `;
+
+//     const binds = {
+//       appStatus: { val: appStatus, type: oracledb.STRING },
+//       ulbId: { val: parsedUlbId, type: oracledb.NUMBER },
+//     };
+
+//     result = await connection.execute(sqlQuery, binds, {
+//       outFormat: oracledb.OUT_FORMAT_OBJECT,
+//     });
+
+//     res.status(200).json({
+//       data: result.rows,
+//     });
+//   } catch (error) {
+//     console.error("Error fetching application details by status:", error);
+//     if (!res.headersSent) {
+//       const clientError = {
+//         message:
+//           error.message || "An unexpected internal server error occurred.",
+//       };
+//       if (error.code) {
+//         clientError.code = error.code;
+//       }
+//       if (error.errorNum) {
+//         clientError.oracleErrorNum = error.errorNum;
+//       }
+//       res.status(500).json({
+//         success: false,
+//         message:
+//           "Internal Server Error during fetching application details by status.",
+//         error: clientError,
+//       });
+//     }
+//   }
+// };
+
+
 const FrmApplicationEntryAuthList = async (req, res) => {
   let connection;
-  let result;
 
   try {
-    const { ulbId } = req.body;
+    const { ulbId, userId, mode } = req.body;
 
-    if (!ulbId) {
-      console.error(
-        "Validation Error: Missing required parameter in request body (ulbId)."
-      );
+    // 1. Validate request parameters
+    if (!ulbId || !userId) {
       return res.status(400).json({
         success: false,
-        message:
-          "Missing required parameter in request body: ulbId is mandatory.",
+        message: "ulbId and userId are mandatory."
       });
     }
 
     const parsedUlbId = parseInt(ulbId, 10);
 
     if (isNaN(parsedUlbId)) {
-      console.error(
-        `Validation Error: Invalid input. ulbId: ${ulbId}. Expected a number.`
-      );
       return res.status(400).json({
         success: false,
-        message: `Invalid format for ulbId: ${ulbId}. Expected a number.`,
+        message: "Invalid ulbId."
       });
     }
-
-    const appStatus = parsedUlbId === 870 || parsedUlbId === 1690 ? "ADV" : "V";
 
     connection = await getConnection();
 
-    const sqlQuery = `
-      SELECT
-        zm.zonename AS zonename,
-        zm.wardname AS wardname,
-        app.num_appli_id AS applicationid,
-        app.var_appli_applino AS applicationno,
-        app.var_appli_applidt AS applicationdate,
-        app.var_appli_shopname AS shopname,
-        app.num_appli_busstartyr AS Businessyear,
-        app.var_appli_panno AS panno,
-        app.num_appli_contactno AS contactno,
-        app.var_appli_email AS email,
-        app.var_appli_address AS address
-      FROM
-        aomk_appli_mas app
-      INNER JOIN
-        prop.vw_zonemas zm ON zm.zoneid = app.num_appli_zoneid AND zm.wardid = app.num_appli_wardid
-      WHERE
-        app.var_appli_appstatus = :appStatus
-        AND app.num_appli_ulbid = :ulbId
-      ORDER BY
-        app.num_appli_id DESC
-    `;
+    // 2. Fetch Prabhag / Ward IDs
+    const prabhagQuery = `
+            SELECT
+                RTRIM(
+                    LISTAGG(
+                        num_userzonemap_zoneid || ','
+                    ) WITHIN GROUP (
+                        ORDER BY num_userzonemap_zoneid
+                    ),
+                    ','
+                ) AS PRABHAG
+            FROM aomk_userzonemap_mas
+            WHERE var_userzonemap_userid = :userId
+            AND num_userzonemap_ulbid = :ulbId
+        `;
 
+    const prabhagResult = await connection.execute(
+      prabhagQuery,
+      {
+        userId: {
+          val: String(userId),
+          type: oracledb.STRING
+        },
+        ulbId: {
+          val: parsedUlbId,
+          type: oracledb.NUMBER
+        }
+      },
+      {
+        outFormat: oracledb.OUT_FORMAT_OBJECT
+      }
+    );
+
+    const prabhagList = prabhagResult.rows[0]?.PRABHAG || "";
+
+    // 3. Prepare WHERE conditions and bind parameters
+    const conditions = [];
     const binds = {
-      appStatus: { val: appStatus, type: oracledb.STRING },
-      ulbId: { val: parsedUlbId, type: oracledb.NUMBER },
+      ulbId: {
+        val: parsedUlbId,
+        type: oracledb.NUMBER
+      }
     };
 
-    result = await connection.execute(sqlQuery, binds, {
-      outFormat: oracledb.OUT_FORMAT_OBJECT,
+    conditions.push(
+      "app.num_appli_ulbid = :ulbId"
+    );
+
+    // 4. ULB-wise application status conditions
+
+    if (parsedUlbId === 870 || parsedUlbId === 1690) {
+
+      // ULB 870 and 1690
+      conditions.push(
+        "app.var_appli_appstatus = 'ADV'"
+      );
+
+      conditions.push(
+        "app.var_appli_flowtype IN ('S', 'C')"
+      );
+
+    }
+    else if (
+      [1070, 1850].includes(parsedUlbId) &&
+      String(mode) === "1"
+    ) {
+
+      // ULB 1070 and 1850 - Mode 1
+      conditions.push(
+        "app.var_appli_appstatus = 'V'"
+      );
+
+    }
+    else if (
+      [1070, 1850].includes(parsedUlbId) &&
+      String(mode) === "2"
+    ) {
+
+      // ULB 1070 and 1850 - Mode 2
+      conditions.push(
+        "app.var_appli_appstatus = 'SV'"
+      );
+
+    }
+    else if ([1070, 1850].includes(parsedUlbId)) {
+
+      // ULB 1070 and 1850 - Default Mode
+      conditions.push(
+        "app.var_appli_appstatus = 'RC'"
+      );
+
+    }
+    else {
+
+      // All other ULBs
+      conditions.push(
+        "app.var_appli_appstatus = 'V'"
+      );
+
+    }
+
+    // 5. Apply Prabhag / Ward filter
+
+    if (prabhagList.trim() !== "") {
+
+      const wardIds = prabhagList
+        .split(",")
+        .map(id => id.trim())
+        .filter(id => /^\d+$/.test(id));
+
+      if (wardIds.length > 0) {
+
+        const wardBindNames = wardIds.map((id, index) => {
+
+          const bindName = `ward${index}`;
+
+          binds[bindName] = {
+            val: Number(id),
+            type: oracledb.NUMBER
+          };
+
+          return `:${bindName}`;
+
+        });
+
+        conditions.push(
+          `app.num_appli_wardid IN (${wardBindNames.join(",")})`
+        );
+
+      }
+    }
+
+    // 6. Prepare main SQL query
+
+    const sqlParts = [];
+
+    sqlParts.push(`
+            SELECT
+                zm.zonename AS zonename,
+                zm.wardname AS wardname,
+                app.num_appli_id AS applicationid,
+
+                CASE
+                    WHEN app.var_appli_source = 'RTS'
+                    THEN app.var_appli_rtsapplino
+                    ELSE app.var_appli_applino
+                END AS applicationno,
+
+                app.var_appli_applidt AS applicationdate,
+                app.var_appli_shopname AS shopname,
+                app.num_appli_busstartyr AS Businessyear,
+                app.var_appli_panno AS panno,
+                app.num_appli_contactno AS contactno,
+                app.var_appli_email AS email,
+                app.var_appli_address AS address,
+                app.var_appli_flowtype AS flowtype
+
+            FROM aomk_appli_mas app
+
+            INNER JOIN prop.vw_zonemas zm
+                ON zm.zoneid = app.num_appli_zoneid
+                AND zm.wardid = app.num_appli_wardid
+
+            WHERE
+        `);
+
+    // Add all WHERE conditions
+    sqlParts.push(conditions.join(" AND "));
+
+    // Sorting
+    sqlParts.push(`
+            ORDER BY app.num_appli_id DESC
+        `);
+
+    const sqlQuery = sqlParts.join(" ");
+
+    // 7. Execute query
+
+    const result = await connection.execute(
+      sqlQuery,
+      binds,
+      {
+        outFormat: oracledb.OUT_FORMAT_OBJECT
+      }
+    );
+
+    // 8. Return response
+
+    return res.status(200).json({
+      success: true,
+      message: result.rows.length > 0
+        ? "Application details fetched successfully."
+        : "No Data Found",
+
+      prabhag: prabhagList,
+      totalRecords: result.rows.length,
+      data: result.rows
     });
 
-    res.status(200).json({
-      data: result.rows,
-    });
   } catch (error) {
-    console.error("Error fetching application details by status:", error);
-    if (!res.headersSent) {
-      const clientError = {
-        message:
-          error.message || "An unexpected internal server error occurred.",
-      };
-      if (error.code) {
-        clientError.code = error.code;
+
+    console.error(
+      "Error fetching application details:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error during fetching application details.",
+      error: {
+        message: error.message,
+        code: error.code || null,
+        oracleErrorNum: error.errorNum || null
       }
-      if (error.errorNum) {
-        clientError.oracleErrorNum = error.errorNum;
+    });
+
+  } finally {
+
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeError) {
+        console.error(
+          "Oracle connection close error:",
+          closeError
+        );
       }
-      res.status(500).json({
-        success: false,
-        message:
-          "Internal Server Error during fetching application details by status.",
-        error: clientError,
-      });
     }
+
   }
 };
+
 
 const getApplicationTypes = async (req, res) => {
   let connection;
@@ -217,7 +476,7 @@ const getDirectorDetailsWithApplicationId = async (req, res) => {
     }
 
     connection = await getConnection();
-    
+
     const sqlQuery = `
       SELECT
         ad.num_applidirector_id AS directorId,
@@ -300,7 +559,7 @@ const getDirectorDetailsWithApplicationId = async (req, res) => {
         error: clientError,
       });
     }
-  } 
+  }
 };
 
 module.exports = { FrmApplicationEntryAuthList, getApplicationTypes, getDirectorDetailsWithApplicationId };

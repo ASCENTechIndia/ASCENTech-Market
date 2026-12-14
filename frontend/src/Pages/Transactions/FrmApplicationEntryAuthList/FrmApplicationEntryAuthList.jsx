@@ -19,6 +19,7 @@ function FrmApplicationEntryAuthList() {
   const { translate } = useLanguage();
   const { user } = useAuth();
   const UlbId = user?.ulbId;
+  const userId = user?.userId;
   const navigate = useNavigate();
   const [allApplications, setAllApplications] = useState([]); // Stores all fetched data
   const [searchTerm, setSearchTerm] = useState(""); // State for the search input
@@ -34,10 +35,11 @@ function FrmApplicationEntryAuthList() {
       const mode = urlParams.get('@');
 
       const response = await apiService.post(
-        `site-visit-applications`,
+        `FrmApplicationEntryAuthList`,
         { 
-          OrgId: UlbId,
-          Mode: mode 
+          ulbId: UlbId,
+          Mode: mode,
+          userId: userId 
         }
       );
 
