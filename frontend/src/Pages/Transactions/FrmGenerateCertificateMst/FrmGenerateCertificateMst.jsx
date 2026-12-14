@@ -16,7 +16,7 @@ import RadioButton from "../../../Components/RadioButton/RadioButton";
 import FileUpload from "../../../Components/FileUpload/FileUpload";
 import apiService from "../../../../apiService";
 import { useNavigate } from "react-router-dom";
-const API_BASE_URL = "http://localhost:5000";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const PrathmikMahitiTab = ({ UlbId, applicationId }) => {
   const { translate } = useLanguage();
@@ -1611,7 +1611,7 @@ function FrmGenerateCertificateMst() {
       window.URL.revokeObjectURL(url);
 
       alert(translate("प्रमाणपत्र यशस्वीरीत्या डाउनलोड झाले."));
-      navigate("/Transaction/FrmGenerateCertificateList.aspx");
+      navigate("/Transaction/FrmGenerateCertificateList");
     } catch (error) {
       console.error("❌ Certificate download error:", error);
       alert(

@@ -12,8 +12,14 @@ const RIGHT_LOGO_FILE_NAME = "right_to_public_Service_logo.jpg";
 const SIGNATURE_IMAGE_FILE_NAME = "signature.png";
 
 const TEMPLATE_FULL_PATH = path.join(TEMPLATES_BASE_DIR, TEMPLATE_FILE_NAME);
-const RIGHT_LOGO_FULL_PATH = path.join(TEMPLATES_BASE_DIR, RIGHT_LOGO_FILE_NAME);
-const SIGNATURE_IMAGE_FULL_PATH = path.join(TEMPLATES_BASE_DIR, SIGNATURE_IMAGE_FILE_NAME);
+const RIGHT_LOGO_FULL_PATH = path.join(
+  TEMPLATES_BASE_DIR,
+  RIGHT_LOGO_FILE_NAME,
+);
+const SIGNATURE_IMAGE_FULL_PATH = path.join(
+  TEMPLATES_BASE_DIR,
+  SIGNATURE_IMAGE_FILE_NAME,
+);
 
 const OUTPUT_DIR = path.join(__dirname, "../../../generated_pdfs");
 
@@ -106,19 +112,26 @@ const appliCertificateQueries = {
   `,
   getUserDigitalCertKey: `
     SELECT var_user_digicertkey FROM admins.aoma_user_def WHERE num_user_userid = :userId
-  `
+  `,
 };
 
 // --- Main Controller ---
 const GenerateCertificate = async (req, res) => {
-  const { appliId: rawAppliId, ulbId: rawUlbId, licenseNo, userId, directorDetails } = req.body;
+  const {
+    appliId: rawAppliId,
+    ulbId: rawUlbId,
+    licenseNo,
+    userId,
+    directorDetails,
+  } = req.body;
 
   const appliId = parseInt(rawAppliId, 10);
   const ulbId = parseInt(rawUlbId, 10);
 
   if (isNaN(appliId) || isNaN(ulbId) || !licenseNo || !userId) {
     return res.status(400).json({
-      error: "Missing or invalid required parameters. appliId and ulbId must be numbers, licenseNo and userId must be provided.",
+      error:
+        "Missing or invalid required parameters. appliId and ulbId must be numbers, licenseNo and userId must be provided.",
     });
   }
 
@@ -128,10 +141,13 @@ const GenerateCertificate = async (req, res) => {
 
   // Ensure output directory exists
   try {
-    if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+    if (!fs.existsSync(OUTPUT_DIR))
+      fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   } catch (err) {
     console.error("Error ensuring output directory:", err);
-    return res.status(500).json({ error: "Server configuration error: Output directory unavailable." });
+    return res.status(500).json({
+      error: "Server configuration error: Output directory unavailable.",
+    });
   }
 
   let connection;
@@ -151,21 +167,47 @@ const GenerateCertificate = async (req, res) => {
 
     // --- Fetch DB Data ---
     const [initialAppliDataResult, viewCertGenRptResult] = await Promise.all([
-      connection.execute(appliCertificateQueries.getInitialAppliData, { appliId, ulbId }, { outFormat: oracledb.OUT_FORMAT_OBJECT }),
-      connection.execute(appliCertificateQueries.getViewCertGenRpt, { appliId, ulbId }, { outFormat: oracledb.OUT_FORMAT_OBJECT }),
+      connection.execute(
+        appliCertificateQueries.getInitialAppliData,
+        { appliId, ulbId },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT },
+      ),
+      connection.execute(
+        appliCertificateQueries.getViewCertGenRpt,
+        { appliId, ulbId },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT },
+      ),
     ]);
 
     const certificateDetails = safeParse(viewCertGenRptResult.rows[0]) || {};
     if (Object.keys(certificateDetails).length === 0)
-      return res.status(404).json({ message: "Certificate details not found for the provided criteria." });
+      return res.status(404).json({
+        message: "Certificate details not found for the provided criteria.",
+      });
 
-    const shopTypeResult = await connection.execute(appliCertificateQueries.getShopType, { appliId, ulbId }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-    const rawShopTypes = shopTypeResult.rows.map(row => safeParse(row.SHOPTYPE)).filter(Boolean);
+    const shopTypeResult = await connection.execute(
+      appliCertificateQueries.getShopType,
+      { appliId, ulbId },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT },
+    );
+    const rawShopTypes = shopTypeResult.rows
+      .map((row) => safeParse(row.SHOPTYPE))
+      .filter(Boolean);
 
-    const licenseDetailsResult = await connection.execute(appliCertificateQueries.getLicenseDetails, { licenseNo, ulbId }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-    const licenseHistory = licenseDetailsResult.rows ? licenseDetailsResult.rows.map(row => safeParse(row)) : [];
+    const licenseDetailsResult = await connection.execute(
+      appliCertificateQueries.getLicenseDetails,
+      { licenseNo, ulbId },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT },
+    );
+    const licenseHistory = licenseDetailsResult.rows
+      ? licenseDetailsResult.rows.map((row) => safeParse(row))
+      : [];
 
-    const corporationDetailsResult = await connection.execute(appliCertificateQueries.getCorporationDetails, { ulbId }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
+    const corporationDetailsResult = await connection.execute(
+      appliCertificateQueries.getCorporationDetails,
+      { ulbId },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT },
+    );
     const corporationDetails = corporationDetailsResult.rows[0] || {};
 
     // --- ULB Logo ---
@@ -174,10 +216,19 @@ const GenerateCertificate = async (req, res) => {
       const ulbLogoResult = await connection.execute(
         appliCertificateQueries.getCorporationNameAndLogo,
         { ulbId },
-        { outFormat: oracledb.OUT_FORMAT_OBJECT, fetchInfo: { CORPORATIONLOGO: { type: oracledb.BUFFER } } }
+        {
+          outFormat: oracledb.OUT_FORMAT_OBJECT,
+          fetchInfo: { CORPORATIONLOGO: { type: oracledb.BUFFER } },
+        },
       );
-      if (ulbLogoResult.rows.length > 0 && ulbLogoResult.rows[0].CORPORATIONLOGO)
-        ulbLogoBase64 = getBase64Image(ulbLogoResult.rows[0].CORPORATIONLOGO, "image/png");
+      if (
+        ulbLogoResult.rows.length > 0 &&
+        ulbLogoResult.rows[0].CORPORATIONLOGO
+      )
+        ulbLogoBase64 = getBase64Image(
+          ulbLogoResult.rows[0].CORPORATIONLOGO,
+          "image/png",
+        );
     } catch (e) {
       console.warn("Warning fetching ULB Logo:", e.message);
     }
@@ -199,7 +250,9 @@ const GenerateCertificate = async (req, res) => {
       sanchalakAddress: certificateDetails.SANCHALAKADDRESS || "",
       gender: certificateDetails.GENDER || "",
       sanchalakType: certificateDetails.SANCHALAKTYPE || "",
-      corporationName: corporationDetails.VAR_CORPORATION_NAME || "भिवंडी-निजामपूर महानगरपालिका, भिवंडी",
+      corporationName:
+        corporationDetails.VAR_CORPORATION_NAME ||
+        "भिवंडी-निजामपूर महानगरपालिका, भिवंडी",
       rightToPublicServiceLogoUri,
       ulbLogoFromService: ulbLogoBase64,
       signatureImage: signatureImageBase64,
@@ -216,18 +269,44 @@ const GenerateCertificate = async (req, res) => {
     const pdfFilename = `appli_certificate_${appliId}_${ulbId}.pdf`;
     const filePath = path.join(OUTPUT_DIR, pdfFilename);
 
-    const chromePath = puppeteer.executablePath();
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox"],
-      executablePath: chromePath,
-    });
+    let browser;
 
-    const page = await browser.newPage();
-    await page.setContent(htmlContent, { waitUntil: "networkidle0" });
-    await new Promise(resolve => setTimeout(resolve, 1000)); // Allow rendering
-    pdfBuffer = await page.pdf({ format: "A4", printBackground: true });
-    await browser.close();
+    try {
+      const chromePath = path.resolve(
+        __dirname,
+        "../../../../node_modules/puppeteer/.cache/puppeteer/chrome/win64-135.0.7049.84/chrome-win64/chrome.exe",
+      );
+
+      if (!fs.existsSync(chromePath)) {
+        throw new Error(`Chrome executable not found: ${chromePath}`);
+      }
+
+      browser = await puppeteer.launch({
+        executablePath: chromePath,
+        headless: true,
+        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+      });
+
+      const page = await browser.newPage();
+
+      await page.setContent(htmlContent, {
+        waitUntil: "networkidle0",
+      });
+
+      await page.pdf({
+        path: filePath,
+        format: "A4",
+        printBackground: true,
+      });
+
+      pdfBuffer = fs.readFileSync(filePath);
+
+      console.log("PDF generated successfully:", filePath);
+    } finally {
+      if (browser) {
+        await browser.close();
+      }
+    }
 
     fs.writeFileSync(filePath, pdfBuffer);
     console.log(`✅ PDF generated successfully: ${filePath}`);
@@ -238,15 +317,16 @@ const GenerateCertificate = async (req, res) => {
     await connection.execute(
       appliCertificateQueries.updateAppliCertificateBlob,
       { BLOBDocImage: bufferForDatabase, appliId, ulbId },
-      { autoCommit: false }
+      { autoCommit: false },
     );
 
     const userKeyResult = await connection.execute(
       appliCertificateQueries.getUserDigitalCertKey,
       { userId: userIdAsString },
-      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      { outFormat: oracledb.OUT_FORMAT_OBJECT },
     );
-    const userDigitalCertKey = userKeyResult.rows[0]?.VAR_USER_DIGICERTKEY || null;
+    const userDigitalCertKey =
+      userKeyResult.rows[0]?.VAR_USER_DIGICERTKEY || null;
 
     const digiCertBindParams = {
       uniqueNo: uniqueIdForDigiCert,
@@ -263,7 +343,9 @@ const GenerateCertificate = async (req, res) => {
       digiCertBindParams.duplicateBLOBDocImage = bufferForDatabase;
     }
 
-    await connection.execute(insertQuery, digiCertBindParams, { autoCommit: false });
+    await connection.execute(insertQuery, digiCertBindParams, {
+      autoCommit: false,
+    });
     await connection.commit();
 
     console.log("✅ Certificate inserted and committed successfully.");
@@ -272,7 +354,9 @@ const GenerateCertificate = async (req, res) => {
       if (err) {
         console.error("Error sending PDF to client:", err);
         if (!res.headersSent)
-          res.status(500).json({ message: "Error sending PDF after generation." });
+          res
+            .status(500)
+            .json({ message: "Error sending PDF after generation." });
       } else {
         console.log(`📄 PDF ${pdfFilename} sent successfully to client.`);
       }
@@ -288,7 +372,10 @@ const GenerateCertificate = async (req, res) => {
       }
     }
     if (!res.headersSent)
-      res.status(500).json({ message: "Internal Server Error during certificate generation.", error: error.message });
+      res.status(500).json({
+        message: "Internal Server Error during certificate generation.",
+        error: error.message,
+      });
   } finally {
     if (connection) {
       try {
