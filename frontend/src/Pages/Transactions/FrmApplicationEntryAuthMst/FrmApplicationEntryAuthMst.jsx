@@ -41,9 +41,10 @@ const PrathmikMahitiTab = React.forwardRef(
     const [tradeRateList, setTradeRateList] = useState([]);
     const [tradeList, setTradeList] = useState([]);
     const [selectedTradeIds, setSelectedTradeIds] = useState([]); // Stores the trade IDs from the application details
-    const validationSchema =
-      ValidationSchemas(translate).FrmAppliVerificationMst;
+    const validationSchema = ValidationSchemas(translate).FrmAppliVerificationMst;
 
+    const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+    
     const [applicationData, setApplicationData] = useState({
       licenseNo: "",
       EngShopName: "",
@@ -118,7 +119,7 @@ const PrathmikMahitiTab = React.forwardRef(
         alert("File not available");
         return;
       }
-      const fullUrl = fileUrl.startsWith("http") ? fileUrl : `http://localhost:5000${fileUrl}`;
+      const fullUrl = fileUrl.startsWith("http") ? fileUrl : `${API_BASE_URL}${fileUrl}`;
       window.open(fullUrl, "_blank");
     };
 
